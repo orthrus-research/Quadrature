@@ -2332,6 +2332,21 @@ water's color: the tie at the join, settled differently by two runs. Translucent
 on the water tour 5 thousand, on the forest tour 133 thousand, all water's on both; neither
 tour shows a translucent other than water, so a scene that does is needed from step 2 on.
 
+**Step 2, built and measured.** Water's quads are held apart, unsorted, and written at the
+translucent pass into a color target of 16 bits a channel that shares the picture's depth, then
+blended over the picture once (ARCHITECTURE 6.5); the translucent and added layers are read
+through a vertex array of the game's 28-byte format. The color is 16 bits a channel, not the 8
+of the table above, so that the composite repeats the sorted draw's blend from the same values.
+Against step 1, in one instance and world, scored by `frames.compare` under `near`:
+
+| Over the tour | |
+|---|---|
+| Water tour | all six views within the profile: some 650 pixels a sea view one level apart, the storage's rounding, in the nearest water; one speck of water over water (43, 60, 219) at a seam between two near quads, gone |
+| Forest tour | seven of eight views within it. The first view is over, by 985 pixels on the river's steps, where flowing water's faces were blended one over another in step 1 (a mean of 46, 66, 222) and the set keeps the nearest (65, 78, 190): water seen through water, which the set gives up (21.1). Its sky and light are a level apart as well, as between any two runs whose first view lands a tick either side of the time the tour sets |
+| Translucent pass, GPU | 0.009 ms to about 0.033 on the water tour, 0.031 to 0.056 on the forest tour: the composite over the screen |
+
+The shaded path is step 4's.
+
 **Open.**
 
 - Whether step 1's color is to hold the shaded color at all, or the set goes to 21.1's inputs at
