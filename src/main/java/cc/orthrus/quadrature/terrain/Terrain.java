@@ -2495,6 +2495,9 @@ public final class Terrain
     public void draw(BlockRenderLayer layer, View view) {
         if (layer == BlockRenderLayer.TRANSLUCENT) {
             drawTranslucent(view);
+            if (ScreenProbe.INSTANCE != null) {
+                ScreenProbe.INSTANCE.sample("Translucent", true);
+            }
             return;
         }
         int added = addedIndex(layer);
@@ -2608,7 +2611,7 @@ public final class Terrain
             ScreenProbe.INSTANCE.probe(meshes, selectedCubes, source, probeMesher, cameraX, cameraY, cameraZ);
         }
         if (ScreenProbe.INSTANCE != null) {
-            ScreenProbe.INSTANCE.sample(layer.toString(), layer == BlockRenderLayer.CUTOUT);
+            ScreenProbe.INSTANCE.sample(layer.toString(), false);
         }
         if (TARGETS && !DIRECT) {
             if (!cc.orthrus.quadrature.depth.DepthCalls.active()) {

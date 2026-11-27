@@ -404,6 +404,7 @@ final class Distant {
                 // No writer's call in this pass: the shaded path is off, or near terrain made no targets.
                 drawForward(false);
             }
+            cc.orthrus.quadrature.terrain.TerrainHook.probeAfter("distant terrain");
             // The targets, where there are any, were written before this place, in the writer's call.
             DistantHook.shaded(DistantSettings.SHADED && wrote);
             if (DistantSettings.SHADED) {

@@ -186,6 +186,16 @@ public final class TerrainHook {
         afterOpaque = callback;
     }
 
+    /**
+     * For the screen probe ({@code quadrature.terrain.probeRect}): reads its points once a stage outside near
+     * terrain has drawn, on a frame the probe runs. Nothing without the probe.
+     */
+    public static void probeAfter(String stage) {
+        if (ScreenProbe.INSTANCE != null) {
+            ScreenProbe.INSTANCE.sample(stage, false);
+        }
+    }
+
     private static Drawer drawer;
     private static View mainView;
 

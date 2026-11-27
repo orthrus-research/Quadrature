@@ -111,7 +111,8 @@ final class ScreenProbe {
 
     /**
      * On a frame the probe ran, reads the color and depth the frame holds at each of the probe points
-     * once a layer has been drawn, so that what a layer leaves there can be set beside the capture.
+     * once a layer has been drawn, so that what a layer leaves there can be set beside the capture: the
+     * opaque layers, distant terrain's forward draw, and last the translucent layer.
      */
     void sample(String after, boolean last) {
         if (!sampling) {
