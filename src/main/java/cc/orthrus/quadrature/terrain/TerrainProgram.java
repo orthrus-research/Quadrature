@@ -418,6 +418,11 @@ final class TerrainProgram {
             "        result = vec4((vertexColor * texture(lightMap, lightCoordinate)).rgb, 1.0);",
             "    } else if (debugMode == 4) {",
             "        result = vec4(vec3(textureQueryLod(blocks, textureCoordinate).x * 0.25), 1.0);",
+            "    } else if (debugMode == 5) {",
+            "        vec2 cell = floor(textureCoordinate * vec2(textureSize(blocks, 0)) / 16.0);",
+            "        result = vec4(cell.x / 255.0, cell.y / 255.0, float(textureQueryLevels(blocks)) * 16.0 / 255.0, 1.0);",
+            "    } else if (debugMode == 6) {",
+            "        result = vec4(fract(textureCoordinate * vec2(textureSize(blocks, 0)) / 16.0), 0.0, 1.0);",
             "    } else {",
             "        result = vec4(cubeColor, 1.0);",
             "    }"));
