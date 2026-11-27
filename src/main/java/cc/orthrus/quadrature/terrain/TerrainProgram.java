@@ -371,12 +371,27 @@ final class TerrainProgram {
     private static final String FRAGMENT_TARGETS_FADED = fadeFragment(FRAGMENT_TARGETS, "eyePosition", "in vec3 eyePosition;");
 
     /**
-     * A diagnostic's fragment stage ({@code quadrature.terrain.translucent.debug=cubes}): every fragment the cube's
-     * draw writes takes one opaque color for the whole cube, so a capture says which cube's draw wrote a pixel.
+     * A diagnostic's fragment stage ({@code quadrature.terrain.translucent.debug}): every fragment the cube's draw
+     * writes is opaque and shows one factor of what it would have written. Mode 0, one color for the whole cube; 1,
+     * the block texture's color; 2, its alpha as gray; 3, the vertex color times the light map; 4, the level of detail
+     * the texture is read at, as gray, a quarter of white for each level.
      */
     private static final String FRAGMENT_CUBE_COLOR = FRAGMENT_FADED
-        .replace("layout(location = 0) out vec4 result;", "layout(location = 0) out vec4 result;\nuniform vec3 cubeColor;")
-        .replace("    result = color;", "    result = vec4(cubeColor, 1.0);");
+        .replace("layout(location = 0) out vec4 result;",
+            "layout(location = 0) out vec4 result;\nuniform vec3 cubeColor;\nuniform int debugMode;")
+        .replace("    result = color;", String.join("\n",
+            "    vec4 sampled = texture(blocks, textureCoordinate);",
+            "    if (debugMode == 1) {",
+            "        result = vec4(sampled.rgb, 1.0);",
+            "    } else if (debugMode == 2) {",
+            "        result = vec4(vec3(sampled.a), 1.0);",
+            "    } else if (debugMode == 3) {",
+            "        result = vec4((vertexColor * texture(lightMap, lightCoordinate)).rgb, 1.0);",
+            "    } else if (debugMode == 4) {",
+            "        result = vec4(vec3(textureQueryLod(blocks, textureCoordinate).x * 0.25), 1.0);",
+            "    } else {",
+            "        result = vec4(cubeColor, 1.0);",
+            "    }"));
     private final int[] fadePrograms = new int[6];
     private final float[] fadeInverse = new float[9];
 
@@ -828,6 +843,8 @@ final class TerrainProgram {
             cubeColorModelViewLocation = GL20.glGetUniformLocation(cubeColorProgram, "cubeModelView");
             cubeColorFogModeLocation = GL20.glGetUniformLocation(cubeColorProgram, "fogMode");
             cubeColorLocation = GL20.glGetUniformLocation(cubeColorProgram, "cubeColor");
+            GL45.glProgramUniform1i(cubeColorProgram, GL20.glGetUniformLocation(cubeColorProgram, "debugMode"),
+                TranslucentCube.DEBUG_MODE);
         }
         emissiveProgram = link(fadeVertex(VERTEX), FRAGMENT_EMISSIVE);
         emissiveModelViewLocation = GL20.glGetUniformLocation(emissiveProgram, "cubeModelView");

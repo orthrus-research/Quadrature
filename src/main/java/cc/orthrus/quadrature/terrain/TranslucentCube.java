@@ -27,11 +27,21 @@ final class TranslucentCube {
     static final boolean OWN = !"game".equals(System.getProperty("quadrature.terrain.translucent"));
 
     /**
-     * A diagnostic, off unless {@code -Dquadrature.terrain.translucent.debug=cubes}: each cube's translucent draw writes
-     * one opaque color, {@link #DEBUG_COLORS} at {@link #debugColor}, so a capture says which cube's draw wrote a
-     * pixel, and a pixel no cube's draw wrote keeps what was there before the layer.
+     * A diagnostic, off unless {@code -Dquadrature.terrain.translucent.debug} is set: each cube's translucent draw writes
+     * opaque fragments showing one factor of what it would have written. {@code cubes}: one color a cube,
+     * {@link #DEBUG_COLORS} at {@link #debugColor}, so a capture says which cube's draw wrote a pixel, and a pixel no
+     * cube's draw wrote keeps what was there before the layer; {@code texture}: the block texture's color;
+     * {@code alpha}: its alpha as gray; {@code light}: the vertex color times the light map; {@code lod}: the level of
+     * detail the texture is read at, a quarter of white a level.
      */
-    static final boolean DEBUG_CUBES = OWN && "cubes".equals(System.getProperty("quadrature.terrain.translucent.debug"));
+    static final int DEBUG_MODE = OWN ? debugMode(System.getProperty("quadrature.terrain.translucent.debug")) : -1;
+
+    /** Whether the diagnostic is on, in any mode. */
+    static final boolean DEBUG_CUBES = DEBUG_MODE >= 0;
+
+    private static int debugMode(String value) {
+        return value == null ? -1 : java.util.Arrays.asList("cubes", "texture", "alpha", "light", "lod").indexOf(value);
+    }
 
     /**
      * The diagnostic's colors, as red, green, blue: red, green, blue, yellow, magenta, cyan, orange, white. Cubes that
