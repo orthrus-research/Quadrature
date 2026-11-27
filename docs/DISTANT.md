@@ -2236,6 +2236,7 @@ Distant water's top now stands a 256th of a block above the game's surface
 | Bright double water (sea-west) | 2 rows and 2 specks, gone; distant water's color |
 | The strip along the join | single pixels from near water's color to distant water's, 2 to 4 levels |
 | The far shores, in the horizon's band above row 400 | 4 to 17 pixels a view where water meets land in one pixel, in both directions; one of them a stray of gray in sea-east |
+| A second run of the same JAR | no pixel changed in any of the six views |
 
 ## 22. Edits from afar: design
 
