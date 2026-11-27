@@ -369,6 +369,14 @@ final class TerrainProgram {
             "    result = color;",
             "    weight = vec4(kindWeights, 0.0, color.a);"));
     private static final String FRAGMENT_TARGETS_FADED = fadeFragment(FRAGMENT_TARGETS, "eyePosition", "in vec3 eyePosition;");
+
+    /**
+     * A diagnostic's fragment stage ({@code quadrature.terrain.translucent.debug=cubes}): every fragment the cube's
+     * draw writes takes one opaque color for the whole cube, so a capture says which cube's draw wrote a pixel.
+     */
+    private static final String FRAGMENT_CUBE_COLOR = FRAGMENT_FADED
+        .replace("layout(location = 0) out vec4 result;", "layout(location = 0) out vec4 result;\nuniform vec3 cubeColor;")
+        .replace("    result = color;", "    result = vec4(cubeColor, 1.0);");
     private final int[] fadePrograms = new int[6];
     private final float[] fadeInverse = new float[9];
 
@@ -380,6 +388,12 @@ final class TerrainProgram {
     private int program;
     private int cubeModelViewLocation;
     private int fogModeLocation;
+    /** The per-cube color diagnostic's program, made only where it is asked for; its value of {@code inUse}. */
+    private int cubeColorProgram;
+    private int cubeColorModelViewLocation;
+    private int cubeColorFogModeLocation;
+    private int cubeColorLocation;
+    private static final int CUBE_COLOR = 9;
     private int emissiveProgram;
     private int emissiveModelViewLocation;
     private int emissiveFogModeLocation;
@@ -471,6 +485,23 @@ final class TerrainProgram {
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(cubeModelViewLocation, false, cubeModelView);
+        GL11.glDrawArrays(QUADS, mesh.first(layer), mesh.count(layer));
+    }
+
+    /** Draws one layer of one cube as {@link #draw} does, every fragment in one opaque color: a diagnostic. */
+    void drawCubeColor(CubeMesh mesh, int layer, float x, float y, float z, float red, float green, float blue) {
+        if (inUse != CUBE_COLOR) {
+            GL20.glUseProgram(cubeColorProgram);
+            GL20.glUniform1i(cubeColorFogModeLocation, fogMode);
+            inUse = CUBE_COLOR;
+        }
+        if (boundBuffer != mesh.buffer(layer)) {
+            boundBuffer = mesh.buffer(layer);
+            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+        }
+        CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
+        GL20.glUniformMatrix4fv(cubeColorModelViewLocation, false, cubeModelView);
+        GL20.glUniform3f(cubeColorLocation, red, green, blue);
         GL11.glDrawArrays(QUADS, mesh.first(layer), mesh.count(layer));
     }
 
@@ -792,6 +823,12 @@ final class TerrainProgram {
         program = link(fadeVertex(VERTEX));
         cubeModelViewLocation = GL20.glGetUniformLocation(program, "cubeModelView");
         fogModeLocation = GL20.glGetUniformLocation(program, "fogMode");
+        if (TranslucentCube.DEBUG_CUBES) {
+            cubeColorProgram = link(fadeVertex(VERTEX), FRAGMENT_CUBE_COLOR);
+            cubeColorModelViewLocation = GL20.glGetUniformLocation(cubeColorProgram, "cubeModelView");
+            cubeColorFogModeLocation = GL20.glGetUniformLocation(cubeColorProgram, "fogMode");
+            cubeColorLocation = GL20.glGetUniformLocation(cubeColorProgram, "cubeColor");
+        }
         emissiveProgram = link(fadeVertex(VERTEX), FRAGMENT_EMISSIVE);
         emissiveModelViewLocation = GL20.glGetUniformLocation(emissiveProgram, "cubeModelView");
         emissiveFogModeLocation = GL20.glGetUniformLocation(emissiveProgram, "fogMode");

@@ -26,6 +26,25 @@ final class TranslucentCube {
      */
     static final boolean OWN = !"game".equals(System.getProperty("quadrature.terrain.translucent"));
 
+    /**
+     * A diagnostic, off unless {@code -Dquadrature.terrain.translucent.debug=cubes}: each cube's translucent draw writes
+     * one opaque color, {@link #DEBUG_COLORS} at {@link #debugColor}, so a capture says which cube's draw wrote a
+     * pixel, and a pixel no cube's draw wrote keeps what was there before the layer.
+     */
+    static final boolean DEBUG_CUBES = OWN && "cubes".equals(System.getProperty("quadrature.terrain.translucent.debug"));
+
+    /**
+     * The diagnostic's colors, as red, green, blue: red, green, blue, yellow, magenta, cyan, orange, white. Cubes that
+     * share a face always differ, since the index is the cube's x, z and y each taken modulo 2.
+     */
+    static final float[][] DEBUG_COLORS = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1},
+        {1, 0.5f, 0}, {1, 1, 1}};
+
+    /** The diagnostic's color index for a cube: x, then z, then y, each modulo 2, as bits. */
+    static int debugColor(int x, int y, int z) {
+        return (x & 1) | (z & 1) << 1 | (y & 1) << 2;
+    }
+
     private static final int INTS = CubeMesh.STRIDE / 4;
     private static final int QUAD_INTS = 4 * INTS;
 
