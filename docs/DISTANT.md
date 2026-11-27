@@ -2322,6 +2322,16 @@ side faces stay.
 | 4 | The shaded path: the set after the targets, the composite after the stage | The water tour on the shaded path with near water showing and step 3's checks |
 | 5 | The set in 21.1's form for the shader thread | Waits on the shader thread's water pass |
 
+**Step 1, built and measured.** The mesher marks, by place in mesh order, the translucent quads
+of each state the game's fluid renderer draws of the water material (`CubeMesher.isWater`), and
+a cube's translucent terrain holds the marks beside its quads; order and draw are unchanged.
+Against the build before it, in one instance and world: the water tour, no pixel changed in
+six views; the forest tour, none in seven of eight views and one pixel in the eighth, a speck
+of water over water (47, 66, 226) in the earlier build's capture where this one has distant
+water's color: the tie at the join, settled differently by two runs. Translucent quads held:
+on the water tour 5 thousand, on the forest tour 133 thousand, all water's on both; neither
+tour shows a translucent other than water, so a scene that does is needed from step 2 on.
+
 **Open.**
 
 - Whether step 1's color is to hold the shaded color at all, or the set goes to 21.1's inputs at
