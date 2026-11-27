@@ -455,6 +455,11 @@ final class TerrainProgram {
     private int indirectProgram;
     private int indirectFogModeLocation;
     private int vertexArray;
+    /** The game's 28-byte block vertex, for meshes kept in it: the translucent layer's ({@link #beginGameFormat}). */
+    private int gameVertexArray;
+    /** The vertex array and stride the single-cube draws read through: the opaque pages', or the game format's. */
+    private int activeArray;
+    private int activeStride;
     private int commandBuffer;
     private int recordBuffer;
     private int depthProgram;
@@ -521,7 +526,29 @@ final class TerrainProgram {
             // What was set is said, with the place the stages measure from: the eye of this matrix.
             TerrainHook.fadeDrawn(band, NearFade.origin(view.originX(), view.originY(), view.originZ(), modelView));
         }
-        GL30.glBindVertexArray(vertexArray);
+        activeArray = vertexArray;
+        activeStride = vertexStride;
+        GL30.glBindVertexArray(activeArray);
+        inUse = 0;
+        boundBuffer = 0;
+    }
+
+    /**
+     * As {@link #begin}, for meshes kept in the game's own 28-byte block vertex, the translucent layer's: the cube draws
+     * that follow read them through a vertex array of that format, whatever stride the opaque pages have been given
+     * ({@link #vertexStride}). With the targets on the opaque pages are wider, and read through their array the
+     * translucent layer's vertices came out of place (DISTANT 21.4).
+     */
+    void beginGameFormat(View view) {
+        begin(view);
+        activeArray = gameVertexArray;
+        activeStride = CubeMesh.STRIDE;
+        GL30.glBindVertexArray(activeArray);
+    }
+
+    /** After another program has drawn between this one's draws: binds the vertex array again and forgets what was in use. */
+    void resume() {
+        GL30.glBindVertexArray(activeArray);
         inUse = 0;
         boundBuffer = 0;
     }
@@ -535,7 +562,7 @@ final class TerrainProgram {
         }
         if (boundBuffer != mesh.buffer(layer)) {
             boundBuffer = mesh.buffer(layer);
-            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+            GL45.glVertexArrayVertexBuffer(activeArray, 0, boundBuffer, 0, activeStride);
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(cubeModelViewLocation, false, cubeModelView);
@@ -551,7 +578,7 @@ final class TerrainProgram {
         }
         if (boundBuffer != mesh.buffer(layer)) {
             boundBuffer = mesh.buffer(layer);
-            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+            GL45.glVertexArrayVertexBuffer(activeArray, 0, boundBuffer, 0, activeStride);
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(translucentModelViewLocation, false, cubeModelView);
@@ -567,7 +594,7 @@ final class TerrainProgram {
         }
         if (boundBuffer != mesh.buffer(layer)) {
             boundBuffer = mesh.buffer(layer);
-            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+            GL45.glVertexArrayVertexBuffer(activeArray, 0, boundBuffer, 0, activeStride);
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(cubeColorModelViewLocation, false, cubeModelView);
@@ -588,7 +615,7 @@ final class TerrainProgram {
         GL20.glUniform2f(emissiveWeightsLocation, overBlack, overWhite);
         if (boundBuffer != mesh.buffer(layer)) {
             boundBuffer = mesh.buffer(layer);
-            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+            GL45.glVertexArrayVertexBuffer(activeArray, 0, boundBuffer, 0, activeStride);
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(emissiveModelViewLocation, false, cubeModelView);
@@ -712,12 +739,7 @@ final class TerrainProgram {
         if (bytes > CubeMesh.STRIDE && wideVertexArray == 0) {
             // The game's four attributes where they were, and the header's two words after them.
             int usual = vertexArray;
-            wideVertexArray = GL45.glCreateVertexArrays();
-            vertexArray = wideVertexArray;
-            attribute(0, 3, GL11.GL_FLOAT, false, 0);
-            attribute(1, 4, GL11.GL_UNSIGNED_BYTE, true, 12);
-            attribute(2, 2, GL11.GL_FLOAT, false, 16);
-            attribute(3, 2, GL11.GL_SHORT, false, 24);
+            wideVertexArray = gameFormat();
             GL45.glEnableVertexArrayAttrib(wideVertexArray, 4);
             GL45.glVertexArrayAttribIFormat(wideVertexArray, 4, 2, GL11.GL_UNSIGNED_INT, CubeMesh.STRIDE);
             GL45.glVertexArrayAttribBinding(wideVertexArray, 4, 0);
@@ -941,11 +963,18 @@ final class TerrainProgram {
             faceRecordBuffers[which] = GL45.glCreateBuffers();
         }
 
-        vertexArray = GL45.glCreateVertexArrays();
-        attribute(0, 3, GL11.GL_FLOAT, false, 0);
-        attribute(1, 4, GL11.GL_UNSIGNED_BYTE, true, 12);
-        attribute(2, 2, GL11.GL_FLOAT, false, 16);
-        attribute(3, 2, GL11.GL_SHORT, false, 24);
+        vertexArray = gameFormat();
+        gameVertexArray = gameFormat();
+    }
+
+    /** A vertex array reading the game's four attributes where its 28-byte block vertex holds them. */
+    private int gameFormat() {
+        int array = GL45.glCreateVertexArrays();
+        attribute(array, 0, 3, GL11.GL_FLOAT, false, 0);
+        attribute(array, 1, 4, GL11.GL_UNSIGNED_BYTE, true, 12);
+        attribute(array, 2, 2, GL11.GL_FLOAT, false, 16);
+        attribute(array, 3, 2, GL11.GL_SHORT, false, 24);
+        return array;
     }
 
     private static int link(String vertexSource) {
@@ -972,10 +1001,10 @@ final class TerrainProgram {
         }
         return linked;
     }
-    private void attribute(int index, int size, int type, boolean normalized, int offset) {
-        GL45.glEnableVertexArrayAttrib(vertexArray, index);
-        GL45.glVertexArrayAttribFormat(vertexArray, index, size, type, normalized, offset);
-        GL45.glVertexArrayAttribBinding(vertexArray, index, 0);
+    private static void attribute(int array, int index, int size, int type, boolean normalized, int offset) {
+        GL45.glEnableVertexArrayAttrib(array, index);
+        GL45.glVertexArrayAttribFormat(array, index, size, type, normalized, offset);
+        GL45.glVertexArrayAttribBinding(array, index, 0);
     }
 
     private static int compile(int type, String source) {

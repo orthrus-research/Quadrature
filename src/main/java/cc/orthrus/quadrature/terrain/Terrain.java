@@ -592,7 +592,8 @@ public final class Terrain
         boolean weighed = overBlack >= 0;
         net.minecraft.client.Minecraft.getMinecraft().entityRenderer.enableLightmap();
         DriverMessages.enter("terrain " + name);
-        program.begin(view);
+        // Added layers are meshed in the game's own block vertex, whatever the opaque pages hold.
+        program.beginGameFormat(view);
         for (int i = 0, seen = visible.count(); i < seen; i++) {
             AddedLayerCube cube = cubes.get(visible.key(i));
             if (cube == null) {
@@ -1533,6 +1534,9 @@ public final class Terrain
     private long translucentFirstSorts;
     private long translucentSortNanos;
     private int translucentDrawnLastFrame;
+    /** The water set near water is written into and laid over the picture from (DISTANT 21.4). */
+    private final WaterSet waterSet = new WaterSet();
+    private int waterCubesLastFrame;
 
     /**
      * Draws the translucent layer of what the view sees, under the state the game has set for it: the cubes farthest
@@ -1563,23 +1567,27 @@ public final class Terrain
         translucentSortNanos += System.nanoTime() - began;
         net.minecraft.client.Minecraft.getMinecraft().entityRenderer.enableLightmap();
         DriverMessages.enter("terrain " + BlockRenderLayer.TRANSLUCENT);
-        program.begin(view);
+        program.beginGameFormat(view);
+        boolean waterInSet = TranslucentCube.WATER_APART && writeWater(view);
         int drawn = 0;
         for (int i = seen - 1; i >= 0; i--) {
             TranslucentCube cube = translucents.get(visible.key(i));
-            if (cube == null) {
+            if (cube == null || !cube.drawable()) {
+                continue;
+            }
+            if (cube.hasWater() && !waterInSet) {
+                // The set could not be made: water is drawn among the others, unsorted, rather than not at all.
+                drawTranslucentMesh(cube, cube.waterMesh, cameraX, cameraY, cameraZ);
+            }
+            if (!cube.hasSorted()) {
                 continue;
             }
             if (TranslucentCube.DEBUG_CUBES) {
                 float[] color = TranslucentCube.DEBUG_COLORS[TranslucentCube.debugColor(cube.x, cube.y, cube.z)];
                 program.drawCubeColor(cube.mesh, 0, (float) ((cube.x << 4) - cameraX),
                     (float) ((cube.y << 4) - cameraY), (float) ((cube.z << 4) - cameraZ), color[0], color[1], color[2]);
-            } else if (TranslucentCube.CENTERED) {
-                program.drawTranslucent(cube.mesh, 0, (float) ((cube.x << 4) - cameraX),
-                    (float) ((cube.y << 4) - cameraY), (float) ((cube.z << 4) - cameraZ));
             } else {
-                program.draw(cube.mesh, 0, (float) ((cube.x << 4) - cameraX), (float) ((cube.y << 4) - cameraY),
-                    (float) ((cube.z << 4) - cameraZ));
+                drawTranslucentMesh(cube, cube.mesh, cameraX, cameraY, cameraZ);
             }
             drawn++;
         }
@@ -1587,6 +1595,55 @@ public final class Terrain
         program.end();
         DriverMessages.leave();
         net.minecraft.client.Minecraft.getMinecraft().entityRenderer.disableLightmap();
+    }
+
+    /** One of a translucent cube's meshes, through the translucent layer's reading of the texture or the plain one. */
+    private void drawTranslucentMesh(TranslucentCube cube, CubeMesh mesh, double cameraX, double cameraY, double cameraZ) {
+        float x = (float) ((cube.x << 4) - cameraX);
+        float y = (float) ((cube.y << 4) - cameraY);
+        float z = (float) ((cube.z << 4) - cameraZ);
+        if (TranslucentCube.CENTERED) {
+            program.drawTranslucent(mesh, 0, x, y, z);
+        } else {
+            program.draw(mesh, 0, x, y, z);
+        }
+    }
+
+    /**
+     * Writes the water of the cubes the view sees into the water set, then lays the set over the picture (DISTANT
+     * 21.4, step 2). In the state the game set for its translucent pass: blending is turned off while water is
+     * written, depth written, and the picture's depth tested as the game set it, so the nearest water fragment of a
+     * pixel is the one kept and its depth is in the frame; for the composite blending is on again, as the game set it,
+     * and depth is not tested. The program is left as {@link TerrainProgram#beginGameFormat} left it.
+     *
+     * @return false where the set could not be made, and water was not drawn
+     */
+    private boolean writeWater(View view) {
+        net.minecraft.client.shader.Framebuffer picture = net.minecraft.client.Minecraft.getMinecraft().getFramebuffer();
+        if (!waterSet.begin(picture)) {
+            return false;
+        }
+        boolean depthMask = cc.orthrus.quadrature.frame.GlStateMirror.depthMask;
+        net.minecraft.client.renderer.GlStateManager.disableBlend();
+        net.minecraft.client.renderer.GlStateManager.depthMask(true);
+        int written = 0;
+        for (int i = 0, seen = visible.count(); i < seen; i++) {
+            TranslucentCube cube = translucents.get(visible.key(i));
+            if (cube == null || !cube.drawable() || !cube.hasWater()) {
+                continue;
+            }
+            drawTranslucentMesh(cube, cube.waterMesh, view.originX(), view.originY(), view.originZ());
+            written++;
+        }
+        waterSet.end(picture);
+        net.minecraft.client.renderer.GlStateManager.enableBlend();
+        net.minecraft.client.renderer.GlStateManager.disableDepth();
+        waterSet.composite();
+        net.minecraft.client.renderer.GlStateManager.enableDepth();
+        net.minecraft.client.renderer.GlStateManager.depthMask(depthMask);
+        program.resume();
+        waterCubesLastFrame = written;
+        return true;
     }
 
     /** A built cube's kept vertices, copied into one buffer the driver can read, a part for each layer. */
@@ -3002,10 +3059,11 @@ public final class Terrain
                 waterQuads += cube.waterQuadCount();
             }
             line += String.format("; translucent: %d cubes holding %d k vertices, %d k quads of them water's and %d others, "
-                    + "%d drawn last frame, %d first sorts and %d sorts again, %.3f ms a frame sorting on average",
+                    + "%d drawn sorted last frame, %d first sorts and %d sorts again, %.3f ms a frame sorting on average; "
+                    + "%s, %d cubes written last frame",
                 translucents.size(), held / 1000, waterQuads / 1000, held / 4 - waterQuads,
                 translucentDrawnLastFrame, translucentFirstSorts, translucentSorts,
-                frames == 0 ? 0.0 : translucentSortNanos / 1e6 / frames);
+                frames == 0 ? 0.0 : translucentSortNanos / 1e6 / frames, waterSet.describe(), waterCubesLastFrame);
         }
         if (declaredLayers.length > 0 || !declarations.contributions().isEmpty() || bloom != null) {
             long declaredHeld = 0;

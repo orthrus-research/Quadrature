@@ -953,7 +953,15 @@ the game meshes and draws the layer as before:
 - **Drawing.** At the game's translucent pass, under the state the game sets for it, the
   cubes the search found are drawn in the reverse of its order, the farthest first, each by
   one draw of its buffer through the forward program. With the fade on that program fades
-  them too; that combination has not been run.
+  them too; that combination has not been run. The layer's meshes are read through a vertex
+  array of the game's own 28-byte format, whatever stride the opaque pages have.
+- **Water.** Water's quads (a state the game's fluid renderer draws, of the water material)
+  are held apart from the rest, in a buffer of their own in mesh order, and are not sorted.
+  At the same pass, before the sorted draw, they are written into the water set: a color
+  target of 16 bits a channel sharing the picture's depth, without blending, so the nearest
+  water fragment of a pixel is kept and its depth is in the frame. The set is then blended
+  over the picture once, under the game's blend (DISTANT 21.4). With
+  `-Dquadrature.terrain.water=sorted` water stays in the sorted draw.
 
 ### 6.6 Targets for shading
 

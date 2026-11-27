@@ -832,6 +832,19 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   renderer.
 - Added: 2026-11-20
 
+### The water set: water written once a pixel by depth, then laid over the picture
+- Code: `src/main/java/cc/orthrus/quadrature/terrain/WaterSet.java`; `writeWater` and `drawTranslucent` in
+  `Terrain.java`; water's quads marked in `CubeMesher.java` (`isWater`) and held apart in `TranslucentCube.java`;
+  `beginGameFormat` in `TerrainProgram.java`
+- Source: original, from DISTANT 21.1 and 21.4. Facts used: the OpenGL specification's depth test and blending, by
+  which an unblended draw with depth written keeps the nearest fragment of a pixel whatever the order, and one blend
+  of a stored color and alpha over the picture equals the blend the same fragment would have made drawn directly;
+  that the game's fluid renderer draws water and gives its quads the water material; the game's state at its
+  translucent pass, which is kept and put back.
+- Taken: nothing. Rendering a translucent layer's nearest surface into a target of its own and compositing it is a
+  common arrangement in deferred renderers; this one is written from the specification's rules above.
+- Added: 2026-11-27
+
 ### Translucent terrain kept to its own sprite
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/terrain/TextureInset.java`, applied in `CubeMesher.java`;
   `FRAGMENT_TRANSLUCENT` and `drawTranslucent` in `src/main/java/cc/orthrus/quadrature/terrain/TerrainProgram.java`;

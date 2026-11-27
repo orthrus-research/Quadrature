@@ -67,6 +67,13 @@ final class TranslucentCube {
         return (x & 1) | (z & 1) << 1 | (y & 1) << 2;
     }
 
+    /**
+     * Whether water's quads are held apart from the others, for the water set ({@link WaterSet}): uploaded once in mesh
+     * order and never sorted, while the others are sorted as before. Not under the diagnostic, which draws every quad
+     * of a cube alike.
+     */
+    static final boolean WATER_APART = WaterSet.ON && !DEBUG_CUBES;
+
     private static final int INTS = CubeMesh.STRIDE / 4;
     private static final int QUAD_INTS = 4 * INTS;
 
@@ -76,8 +83,18 @@ final class TranslucentCube {
     /** The quads as meshed, a quad's four vertices at a time. */
     private final int[] meshed;
     private final int quads;
-    /** Each quad's corners' mean, in the cube's coordinates. */
+    /** The quads the sorted draw takes, in mesh order: all of them, or with water's apart those that are not water's. */
+    private final int[] sortedInts;
+    private final int sortedQuads;
+    /** Each of those quads' corners' mean, in the cube's coordinates. */
     private final float[] centers;
+    /** With water's apart, water's quads in mesh order; otherwise none. */
+    private final int[] waterInts;
+    private final int waterQuads;
+    private int waterBuffer;
+    private boolean prepared;
+    /** The mesh the water set's writer takes: water's buffer as its first layer. */
+    final CubeMesh waterMesh;
     /** Shared by every cube, as the upload is. */
     private static final QuadOrder ORDER = new QuadOrder();
     private static int[] order = new int[0];
@@ -105,22 +122,49 @@ final class TranslucentCube {
         IntBuffer ints = ByteBuffer.wrap(vertices, 0, vertexCount * CubeMesh.STRIDE).order(ByteOrder.nativeOrder()).asIntBuffer();
         this.meshed = new int[quads * QUAD_INTS];
         ints.get(meshed);
-        this.centers = new float[quads * 3];
-        for (int q = 0; q < quads; q++) {
+        int apart = WATER_APART ? water.cardinality() : 0;
+        this.waterQuads = apart;
+        this.sortedQuads = quads - apart;
+        this.waterInts = new int[apart * QUAD_INTS];
+        this.sortedInts = apart == 0 ? meshed : new int[sortedQuads * QUAD_INTS];
+        if (apart > 0) {
+            int toWater = 0;
+            int toSorted = 0;
+            for (int q = 0; q < quads; q++) {
+                if (water.get(q)) {
+                    System.arraycopy(meshed, q * QUAD_INTS, waterInts, toWater++ * QUAD_INTS, QUAD_INTS);
+                } else {
+                    System.arraycopy(meshed, q * QUAD_INTS, sortedInts, toSorted++ * QUAD_INTS, QUAD_INTS);
+                }
+            }
+        }
+        this.centers = new float[sortedQuads * 3];
+        for (int q = 0; q < sortedQuads; q++) {
             float cx = 0;
             float cy = 0;
             float cz = 0;
             for (int v = 0; v < 4; v++) {
                 int at = q * QUAD_INTS + v * INTS;
-                cx += Float.intBitsToFloat(meshed[at]);
-                cy += Float.intBitsToFloat(meshed[at + 1]);
-                cz += Float.intBitsToFloat(meshed[at + 2]);
+                cx += Float.intBitsToFloat(sortedInts[at]);
+                cy += Float.intBitsToFloat(sortedInts[at + 1]);
+                cz += Float.intBitsToFloat(sortedInts[at + 2]);
             }
             centers[q * 3] = cx * 0.25f;
             centers[q * 3 + 1] = cy * 0.25f;
             centers[q * 3 + 2] = cz * 0.25f;
         }
         this.mesh = new CubeMesh(x, y, z);
+        this.waterMesh = new CubeMesh(x, y, z);
+    }
+
+    /** Whether the sorted draw has quads of this cube to draw. */
+    boolean hasSorted() {
+        return sortedQuads > 0;
+    }
+
+    /** Whether the water set's writer has quads of this cube to draw: with water's apart only. */
+    boolean hasWater() {
+        return waterQuads > 0;
     }
 
     int vertexCount() {
@@ -157,47 +201,78 @@ final class TranslucentCube {
         return dx * dx + dy * dy + dz * dz > 1.0;
     }
 
-    /** Sorts the quads for an eye, in world coordinates, and writes them to the cube's buffer in that order. */
+    /**
+     * Sorts the quads the sorted draw takes for an eye, in world coordinates, and writes them to the cube's buffer in
+     * that order; the first time, also writes water's quads, if held apart, to a buffer of their own.
+     */
     void sort(double eyeX, double eyeY, double eyeZ) {
+        if (!prepared) {
+            prepared = true;
+            if (waterQuads > 0) {
+                waterBuffer = GL45.glCreateBuffers();
+                GL45.glNamedBufferStorage(waterBuffer, fill(waterInts), 0);
+                waterMesh.place(0, waterBuffer, 0, waterQuads * 4);
+            }
+        }
         float ex = (float) (eyeX - (x << 4));
         float ey = (float) (eyeY - (y << 4));
         float ez = (float) (eyeZ - (z << 4));
-        if (order.length < quads) {
-            order = new int[quads];
+        sortedX = ex;
+        sortedY = ey;
+        sortedZ = ez;
+        if (sortedQuads == 0) {
+            return;
         }
-        ORDER.sort(centers, quads, ex, ey, ez, order);
-        int bytes = meshed.length * 4;
-        if (upload.capacity() < bytes) {
-            upload = ByteBuffer.allocateDirect(Math.max(bytes, upload.capacity() * 2)).order(ByteOrder.nativeOrder());
+        if (order.length < sortedQuads) {
+            order = new int[sortedQuads];
         }
-        upload.clear();
+        ORDER.sort(centers, sortedQuads, ex, ey, ez, order);
+        int bytes = sortedQuads * QUAD_INTS * 4;
+        room(bytes);
         IntBuffer into = upload.asIntBuffer();
-        for (int i = 0; i < quads; i++) {
-            into.put(meshed, order[i] * QUAD_INTS, QUAD_INTS);
+        for (int i = 0; i < sortedQuads; i++) {
+            into.put(sortedInts, order[i] * QUAD_INTS, QUAD_INTS);
         }
         upload.limit(bytes);
         if (buffer == 0) {
             buffer = GL45.glCreateBuffers();
             GL45.glNamedBufferStorage(buffer, upload, GL45.GL_DYNAMIC_STORAGE_BIT);
-            mesh.place(0, buffer, 0, quads * 4);
+            mesh.place(0, buffer, 0, sortedQuads * 4);
         } else {
             GL45.glNamedBufferSubData(buffer, 0, upload);
         }
-        sortedX = ex;
-        sortedY = ey;
-        sortedZ = ez;
     }
 
-    /** Whether the cube has been sorted, and so has a buffer to draw. */
+    /** The shared upload, cleared, with room for so many bytes. */
+    private static void room(int bytes) {
+        if (upload.capacity() < bytes) {
+            upload = ByteBuffer.allocateDirect(Math.max(bytes, upload.capacity() * 2)).order(ByteOrder.nativeOrder());
+        }
+        upload.clear();
+    }
+
+    /** The shared upload holding these ints, as written. */
+    private static ByteBuffer fill(int[] ints) {
+        room(ints.length * 4);
+        upload.asIntBuffer().put(ints);
+        upload.limit(ints.length * 4);
+        return upload;
+    }
+
+    /** Whether the cube has been sorted once, and so has its buffers to draw. */
     boolean drawable() {
-        return buffer != 0;
+        return prepared;
     }
 
-    /** Lets go of the cube's buffer. */
+    /** Lets go of the cube's buffers. */
     void delete() {
         if (buffer != 0) {
             GL15.glDeleteBuffers(buffer);
             buffer = 0;
+        }
+        if (waterBuffer != 0) {
+            GL15.glDeleteBuffers(waterBuffer);
+            waterBuffer = 0;
         }
     }
 }
