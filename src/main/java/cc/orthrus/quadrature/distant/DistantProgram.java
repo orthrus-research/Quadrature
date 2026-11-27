@@ -34,8 +34,9 @@ import org.lwjgl.opengl.GL45;
  * fog on (see {@code DistantHook.fog}) both fade by one rule.
  *
  * <p>Water's top faces, and the upper edges of its side faces, are lowered to the level the game
- * draws a water surface at
- * ({@link NearCover#WATER_SURFACE_DROP}), so near and distant water meet without a step. Water is the
+ * draws a water surface at ({@link NearCover#WATER_SURFACE_DROP}), less a 256th that keeps them
+ * ahead of near water in depth ({@link NearCover#WATER_TIE_LIFT}), so near and distant water meet
+ * without a step. Water is the
  * last layer and is blended over the opaque ones by the alpha of the game's water image, which the
  * material carries as its cover: the game draws near water so, over its bed, and distant water drawn
  * opaque stood out far brighter (47, 68, 244 against 36, 51, 173 in the fourth run). Color, cover
