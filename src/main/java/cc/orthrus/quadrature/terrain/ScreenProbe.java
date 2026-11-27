@@ -102,6 +102,8 @@ final class ScreenProbe {
         final float[] low = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
         final float[] high = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         final List<Face> near = new ArrayList<>();
+        /** Every face in the rectangle counted by its facing, the nearest few listed or not. */
+        final java.util.Map<String, Integer> facings = new java.util.TreeMap<>();
     }
 
     private static float[] points(String text) {
@@ -246,6 +248,7 @@ final class ScreenProbe {
                     + "blocks away, spanning x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f", cube.x, cube.y, cube.z,
                 cube.vertexCount() / 4, found.faces, found.nearest, found.low[0], found.high[0], found.low[1],
                 found.high[1], found.low[2], found.high[2]));
+            out.append(String.format("%n      faces in the rectangle by facing: %s", found.facings));
             faces(out, found);
             if (!source.isLoaded(cube.x, cube.y, cube.z)) {
                 out.append(String.format("%n      the cube source no longer has this cube loaded"));
@@ -514,6 +517,7 @@ final class ScreenProbe {
             float distance = (float) Math.sqrt(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]);
             found.faces++;
             found.nearest = Math.min(found.nearest, distance);
+            found.facings.merge(normal(px, py, pz), 1, Integer::sum);
             int slot = found.near.size();
             if (slot == QUADS && found.near.get(slot - 1).distance <= distance) {
                 continue;
