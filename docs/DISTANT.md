@@ -2211,6 +2211,32 @@ where 96, the outer ring, should. Fixed; it is still not the default join, since
 showed under it as under the box once it settled. And the line was first put at near terrain's
 edge from the camera's height and field of view; the probe's geometry put it 26 blocks nearer.
 
+**The join's last pixels, 2026-11-27.** With the fix in, the tour repeats with no pixel changed
+between settled runs, the box view's magenta lies only in foliage (distant crowns behind near
+leaves' clear texels), and three single pixels in the sea views still showed the dark bed
+through the surface (25, 25, 25), the same under either sampling. Each lies on the join's line,
+distant water on one side of it and near water on the other. The probe puts distant terrain's
+bed in the pixel and no near water after the translucent layer, while the rows beside it take
+near water from the cube in the rectangle. Near water's edge is where the rasterizer puts it,
+from corners snapped to its sub-pixel grid; distant water tested the exact place at the pixel's
+center against near terrain's columns. A center on the edge between them went to neither.
+
+Distant water now gives a place up only inside near terrain's columns by more than a sixteenth of
+a pixel's step across the ground (`DistantProgram.JOIN_WATER_MARGIN`), and in the strip left both
+draw. Near water comes after distant water, which writes depth, and at one height it passed the
+tie at some pixels and was blended over distant water: two specks of (43, 62, 221) in the sea-west
+view, and, found by the difference, two whole rows of them in that view's water (about 800 pixels
+each, rows the stray count does not see since they are not neutral) that predate the strip.
+Distant water's top now stands a 256th of a block above the game's surface
+(`NearCover.WATER_TIE_LIFT`), ahead of near water in depth wherever it is drawn.
+
+| Over the tour, against the run before, same instance and world | |
+|---|---|
+| Bed through the surface at the join | 3 pixels, gone; each reads distant water, 40, 55, 178 |
+| Bright double water (sea-west) | 2 rows and 2 specks, gone; distant water's color |
+| The strip along the join | single pixels from near water's color to distant water's, 2 to 4 levels |
+| The far shores, in the horizon's band above row 400 | 4 to 17 pixels a view where water meets land in one pixel, in both directions; one of them a stray of gray in sea-east |
+
 ## 22. Edits from afar: design
 
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain

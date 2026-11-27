@@ -641,6 +641,17 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 - Taken: nothing. The fog formula is near terrain's own program's.
 - Added: 2026-11-16
 
+### Distant water's edge at the join kept inside near terrain's columns by a margin
+- Code: `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java` (`nearHolds`,
+  `JOIN_WATER_MARGIN`), `core/src/main/java/cc/orthrus/quadrature/core/lod/NearCover.java`
+  (`WATER_TIE_LIFT`)
+- Source: original, from the join's measured pixels (DISTANT 21.3). Facts used: the OpenGL
+  specification's polygon rasterization, which places a primitive's vertices on a sub-pixel grid
+  (`GL_SUBPIXEL_BITS`) before deciding which pixel centers it covers; screen-space derivatives
+  (`fwidth`) for a pixel's step across the ground.
+- Taken: nothing.
+- Added: 2026-11-27
+
 ### Flat material colors and biome tints
 - Code: `src/main/java/cc/orthrus/quadrature/distant/DistantMaterials.java`,
   `core/src/main/java/cc/orthrus/quadrature/core/lod/MaterialTable.java`
