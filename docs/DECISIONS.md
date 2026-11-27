@@ -22,7 +22,7 @@ the design. Other world types are a possible later extension through the scene s
 
 **D4. Quadrature draws distant terrain itself.**
 Levels of detail are part of the pipeline, sharing its visibility, lighting and shading with
-near terrain. Distant Horizons is replaced when that phase closes.
+near terrain. Distant Horizons is dropped (D29): neither a target nor a reference to measure against.
 
 **D5. Shaders are Quadrature's own.**
 Quadrature ships its own shader and a suite of its own shaders for players to choose from.
@@ -132,10 +132,10 @@ rewriting.
 Cubature integrates over a volume; quadrature integrates over a surface. The renderer turns
 the first into the second. Java namespace `cc.orthrus.quadrature`, mod ID `quadrature`.
 
-**D10. Existing support stays until replaced.**
-Cubature's vanilla chunk-render and Distant Horizons integrations remain supported until the
-Quadrature phase that replaces each one closes. They are then deleted, not moved. Demonica, with
-the Celeritas it bundles, is not a target, and Cubature carries no integration with either.
+**D10. Replaced support is deleted, not moved.**
+Cubature's vanilla chunk-render integration was deleted when Phase 2 closed (D24). Its Distant
+Horizons integration is not kept for comparison (D29) and is to be deleted from Cubature. Demonica,
+with the Celeritas it bundles, is not a target, and Cubature carries no integration with either.
 
 ## 2026-11-18
 
@@ -287,14 +287,12 @@ consumers, a bloom kind changed in place among them) is what its next minor vers
 
 ## 2026-11-22
 
-**D29. Distant Horizons is another renderer, and loading stops where it is installed.**
+**D29. Distant Horizons is dropped, and loading stops where it is installed.**
 The 2026-11-22 launch showed Distant Horizons loading beside Quadrature unchallenged: its own OpenGL
-renderer drew the distance while Quadrature drew near terrain. Owning the seam between the two would be
-work that Phase 4 throws away, and Quadrature's own distant terrain (`-Dquadrature.distant=own`) is the
-intended state (D4). So loading stops naming Distant Horizons, as for the renderers of D6. The part of D10
-that keeps Cubature's Distant Horizons integration supported now holds for the game's renderer only.
-`-Dquadrature.test.allowDistantHorizons=true` lets it load beside Quadrature, with a warning, for
-verification runs that compare against it (the baseline flight, the `repeat` profile) until Phase 4 closes.
+renderer drew the distance while Quadrature drew near terrain. Quadrature's own distant terrain
+(`-Dquadrature.distant=own`) is the intended state (D4), so loading stops naming Distant Horizons, as for
+the renderers of D6, with no switch to let it load. Distant Horizons is not a reference either (the user's
+decision of 2026-11-26): Phase 4's services are measured on Quadrature's own runs.
 
 ## 2026-11-25
 

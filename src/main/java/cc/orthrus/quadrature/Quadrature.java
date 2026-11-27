@@ -50,12 +50,6 @@ public final class Quadrature {
     private static final String TEST_DRIVER_FLOOR = "quadrature.test.driverFloorBranch";
     private static final String TEST_DRIVER_WARNING = "quadrature.test.driverWarnBelowBranch";
 
-    /**
-     * Lets Distant Horizons load beside Quadrature, for verification runs that compare against it (the baseline flight
-     * and the {@code repeat} profile, VERIFICATION) until levels of detail replace it (D4, D10). Unsupported otherwise.
-     */
-    private static final String TEST_ALLOW_DISTANT_HORIZONS = "quadrature.test.allowDistantHorizons";
-
     /** The supported platform, from graphics.json through the generated build constants. */
     static final PlatformRequirements REQUIREMENTS = new PlatformRequirements(
         EnumSet.allOf(Capability.class), List.of(QuadratureBuild.GRAPHICS_VENDOR),
@@ -131,16 +125,10 @@ public final class Quadrature {
 
     /**
      * Distant Horizons draws the distance with an OpenGL renderer of its own, which is another renderer in the frame:
-     * refused, as the others are, until Quadrature's levels of detail replace it (D4). A test run may let it load.
+     * refused, as the others are (D29). Quadrature draws distant terrain itself (D4).
      */
     private static GateFailure distantHorizons() {
         if (!Loader.isModLoaded("distanthorizons")) {
-            return null;
-        }
-        if (Boolean.getBoolean(TEST_ALLOW_DISTANT_HORIZONS)) {
-            LOGGER.warn("Distant Horizons is installed and allowed by -D{}=true: it draws the distance with its own "
-                + "renderer, beside Quadrature. This is for verification runs only and is not supported.",
-                TEST_ALLOW_DISTANT_HORIZONS);
             return null;
         }
         return new GateFailure("Distant Horizons is installed.",

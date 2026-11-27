@@ -563,7 +563,6 @@ covers. It replaces Distant Horizons, which stops loading where installed (D29).
 | `quadrature.distant.joinFadeBand`, `.travelCapture`, `.shaded.image` | unset | Debug views and captures |
 | `quadrature.distant.writerAudit` | `false` | Reads 80-odd items of state before and after the first three passes into the targets and logs what changed |
 | `quadrature.distant.frameTail` | `false` | Once a second, the tail of the last 120 frame intervals as Cubature's preview governor reads it |
-| `quadrature.test.allowDistantHorizons` | `false` | Lets Distant Horizons load beside Quadrature, with a warning, for comparison runs |
 
 **Entry points.**
 

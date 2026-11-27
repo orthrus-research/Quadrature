@@ -46,10 +46,6 @@ its first view's commands. The session's JVM options, window and views go into i
 `session.json`, never into the instance. `--fresh-world` starts a tour on a new world;
 `--measure` plays it as evidence on a fresh copy of the instance.
 
-Riven's launch has no Distant Horizons among its members. Since D29 a session that adds it beside
-Quadrature, to compare against it, needs `--jvm client:-Dquadrature.test.allowDistantHorizons=true`,
-or loading stops.
-
 ## Comparing
 
 ```powershell
