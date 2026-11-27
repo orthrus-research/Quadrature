@@ -2607,7 +2607,8 @@ public final class Terrain
             if (probeMesher == null) {
                 probeMesher = new CubeMesher(false, materials, rectangles);
             }
-            ScreenProbe.INSTANCE.probe(meshes, selectedCubes, source, probeMesher, cameraX, cameraY, cameraZ);
+            ScreenProbe.INSTANCE.probe(meshes, TranslucentCube.OWN ? translucents : null, selectedCubes, source,
+                probeMesher, cameraX, cameraY, cameraZ);
         }
         if (ScreenProbe.INSTANCE != null) {
             ScreenProbe.INSTANCE.sample(layer.toString(), false);

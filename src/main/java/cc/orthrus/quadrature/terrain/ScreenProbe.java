@@ -26,8 +26,8 @@ import java.util.Locale;
  * in pixels of a captured frame, y down; width and height are the capture's size when it differs from
  * the viewport's.
  *
- * <p>It reads the held vertex buffers back from the driver, so it is slow, and runs on one settled
- * frame in 240.
+ * <p>It reads the opaque layers' held vertex buffers back from the driver, so it is slow, and runs on one
+ * settled frame in 240. The translucent layer it reads from the quads as built, kept in the client's memory.
  */
 final class ScreenProbe {
 
@@ -85,6 +85,13 @@ final class ScreenProbe {
         float blockLight;
         float skyLight;
         float shade;
+        /** Translucent faces only: the mean vertex color and texture coordinate, else -1. */
+        int red = -1;
+        int green;
+        int blue;
+        int alpha;
+        float u;
+        float v;
     }
 
     /** What one mesh has in the rectangle. */
@@ -137,8 +144,10 @@ final class ScreenProbe {
         Quadrature.LOGGER.info(out.toString());
     }
 
-    void probe(Long2ObjectOpenHashMap<CubeMesh> meshes, LongOpenHashSet selected, ICubeSource source,
-        CubeMesher mesher, double cameraX, double cameraY, double cameraZ) {
+    /** Lists the cubes in the rectangle, opaque layers and then, where {@code translucents} is given, the translucent one. */
+    void probe(Long2ObjectOpenHashMap<CubeMesh> meshes, Long2ObjectOpenHashMap<TranslucentCube> translucents,
+        LongOpenHashSet selected, ICubeSource source, CubeMesher mesher, double cameraX, double cameraY,
+        double cameraZ) {
         if (++frames % EVERY_FRAMES != 0) {
             return;
         }
@@ -190,6 +199,9 @@ final class ScreenProbe {
             afresh(out, found, source, mesher, cameraX, cameraY, cameraZ);
         }
         Quadrature.LOGGER.info(out.toString());
+        if (translucents != null) {
+            translucent(translucents, source, mesher, cameraX, cameraY, cameraZ);
+        }
     }
 
     private void faces(StringBuilder out, Found found) {
@@ -197,18 +209,74 @@ final class ScreenProbe {
             out.append(String.format(Locale.ROOT, "%n      face at %.2f %.2f %.2f facing %s, layer %d, %.1f blocks, "
                     + "sky light %.1f, block light %.1f, shade %.0f", face.x, face.y, face.z, face.normal, face.layer,
                 face.distance, face.skyLight, face.blockLight, face.shade));
+            if (face.red >= 0) {
+                out.append(String.format(Locale.ROOT, ", color %d %d %d %d, texture %.4f %.4f", face.red, face.green,
+                    face.blue, face.alpha, face.u, face.v));
+            }
         }
     }
 
-    /** Meshes the cube again from the source as it is now and says how the held mesh differs from that. */
-    private void afresh(StringBuilder out, Found found, ICubeSource source, CubeMesher mesher, double cameraX,
-        double cameraY, double cameraZ) {
-        CubeMesh held = found.mesh;
-        if (!source.isLoaded(held.x, held.y, held.z)) {
-            out.append(String.format("%n      the cube source no longer has this cube loaded"));
-            return;
+    /**
+     * The translucent layer's cubes in the rectangle, nearest first: each face with its vertex color and texture
+     * coordinate, which of the 26 cubes around it the cube source holds, and whether a build made afresh from the
+     * source gives the same quads. Read from the quads as built, never from the buffer the GPU draws.
+     */
+    private void translucent(Long2ObjectOpenHashMap<TranslucentCube> cubes, ICubeSource source, CubeMesher mesher,
+        double cameraX, double cameraY, double cameraZ) {
+        List<Found> all = new ArrayList<>();
+        java.util.Map<Found, TranslucentCube> of = new java.util.IdentityHashMap<>();
+        for (TranslucentCube cube : cubes.values()) {
+            if (!boxTouches(cube.x, cube.y, cube.z, cameraX, cameraY, cameraZ)) {
+                continue;
+            }
+            Found found = scanBuilt(cube.built(), cube.vertexCount() / 4, cube.x, cube.y, cube.z, cameraX, cameraY,
+                cameraZ);
+            if (found.faces > 0) {
+                all.add(found);
+                of.put(found, cube);
+            }
         }
-        ICubeSnapshot snapshot = source.snapshot(held.x, held.y, held.z);
+        all.sort(Comparator.comparingDouble(found -> found.nearest));
+        StringBuilder out = new StringBuilder(String.format(Locale.ROOT, "Screen probe, translucent layer: %d cubes "
+            + "hold faces in the rectangle; the nearest %d:", all.size(), Math.min(CUBES, all.size())));
+        for (int i = 0; i < all.size() && i < CUBES; i++) {
+            Found found = all.get(i);
+            TranslucentCube cube = of.get(found);
+            out.append(String.format(Locale.ROOT, "%n  cube %d %d %d, %d quads, %d faces in the rectangle from %.1f "
+                    + "blocks away, spanning x %.2f..%.2f y %.2f..%.2f z %.2f..%.2f", cube.x, cube.y, cube.z,
+                cube.vertexCount() / 4, found.faces, found.nearest, found.low[0], found.high[0], found.low[1],
+                found.high[1], found.low[2], found.high[2]));
+            faces(out, found);
+            if (!source.isLoaded(cube.x, cube.y, cube.z)) {
+                out.append(String.format("%n      the cube source no longer has this cube loaded"));
+                continue;
+            }
+            ICubeSnapshot snapshot = source.snapshot(cube.x, cube.y, cube.z);
+            out.append(String.format("%n      %s", neighborhood(snapshot)));
+            try {
+                BuiltCube built = mesher.build(snapshot, cube.x, cube.y, cube.z, 0, null);
+                int count = built == null ? 0 : built.translucentCount();
+                if (count != cube.vertexCount()) {
+                    out.append(String.format("; built afresh it has %d translucent quads", count / 4));
+                } else {
+                    ByteBuffer held = ByteBuffer.allocate(count * CubeMesh.STRIDE).order(java.nio.ByteOrder.nativeOrder());
+                    held.asIntBuffer().put(cube.built(), 0, count * CubeMesh.STRIDE / 4);
+                    boolean same = java.util.Arrays.equals(held.array(), 0, count * CubeMesh.STRIDE,
+                        built.translucentVertices(), 0, count * CubeMesh.STRIDE);
+                    out.append(same ? "; built afresh its translucent quads are identical"
+                        : "; built afresh it has as many translucent quads, and they differ");
+                }
+            } catch (InterruptedException never) {
+                // Without a task nothing waits.
+                Thread.currentThread().interrupt();
+            }
+            snapshot.release();
+        }
+        Quadrature.LOGGER.info(out.toString());
+    }
+
+    /** Which of the 27 cubes of a snapshot's neighborhood it holds. */
+    private static String neighborhood(ICubeSnapshot snapshot) {
         int present = 0;
         StringBuilder missing = new StringBuilder();
         for (int dx = -1; dx <= 1; dx++) {
@@ -222,6 +290,20 @@ final class ScreenProbe {
                 }
             }
         }
+        return String.format("%d of 27 cubes of its neighborhood loaded%s", present,
+            missing.length() == 0 ? "" : "; missing at offsets" + missing);
+    }
+
+    /** Meshes the cube again from the source as it is now and says how the held mesh differs from that. */
+    private void afresh(StringBuilder out, Found found, ICubeSource source, CubeMesher mesher, double cameraX,
+        double cameraY, double cameraZ) {
+        CubeMesh held = found.mesh;
+        if (!source.isLoaded(held.x, held.y, held.z)) {
+            out.append(String.format("%n      the cube source no longer has this cube loaded"));
+            return;
+        }
+        ICubeSnapshot snapshot = source.snapshot(held.x, held.y, held.z);
+        String around = neighborhood(snapshot);
         CubeMesh fresh = null;
         try {
             BuiltCube built = mesher.build(snapshot, held.x, held.y, held.z, 0, null);
@@ -233,8 +315,7 @@ final class ScreenProbe {
             Thread.currentThread().interrupt();
         }
         snapshot.release();
-        out.append(String.format("%n      %d of 27 cubes of its neighborhood loaded%s", present,
-            missing.length() == 0 ? "" : "; missing at offsets" + missing));
+        out.append(String.format("%n      %s", around));
         if (fresh == null) {
             out.append("; meshed afresh it is empty");
             return;
@@ -285,15 +366,19 @@ final class ScreenProbe {
 
     /** Whether the cube's box, projected, touches the rectangle. A box partly behind the camera counts. */
     private boolean boxTouches(CubeMesh mesh, double cameraX, double cameraY, double cameraZ) {
+        return boxTouches(mesh.x, mesh.y, mesh.z, cameraX, cameraY, cameraZ);
+    }
+
+    private boolean boxTouches(int cubeX, int cubeY, int cubeZ, double cameraX, double cameraY, double cameraZ) {
         float minX = 1;
         float minY = 1;
         float maxX = 0;
         float maxY = 0;
         int behind = 0;
         for (int corner = 0; corner < 8; corner++) {
-            if (!project((float) ((mesh.x << 4) + (corner & 1) * 16 - cameraX),
-                (float) ((mesh.y << 4) + (corner >> 1 & 1) * 16 - cameraY),
-                (float) ((mesh.z << 4) + (corner >> 2) * 16 - cameraZ))) {
+            if (!project((float) ((cubeX << 4) + (corner & 1) * 16 - cameraX),
+                (float) ((cubeY << 4) + (corner >> 1 & 1) * 16 - cameraY),
+                (float) ((cubeZ << 4) + (corner >> 2) * 16 - cameraZ))) {
                 behind++;
                 continue;
             }
@@ -374,6 +459,86 @@ final class ScreenProbe {
                 }
                 found.near.add(into, face);
             }
+        }
+        return found;
+    }
+
+    /**
+     * As {@link #scan}, over quads held in the client's memory as ints in the game's block vertex format (position,
+     * color, texture coordinate, light map coordinate), with each face's mean color and texture coordinate.
+     */
+    private Found scanBuilt(int[] data, int quads, int cubeX, int cubeY, int cubeZ, double cameraX, double cameraY,
+        double cameraZ) {
+        Found found = new Found();
+        int ints = CubeMesh.STRIDE / 4;
+        float baseX = (float) ((cubeX << 4) - cameraX);
+        float baseY = (float) ((cubeY << 4) - cameraY);
+        float baseZ = (float) ((cubeZ << 4) - cameraZ);
+        float[] px = new float[4];
+        float[] py = new float[4];
+        float[] pz = new float[4];
+        for (int q = 0; q < quads; q++) {
+            float x = 0;
+            float y = 0;
+            float z = 0;
+            float block = 0;
+            float sky = 0;
+            float u = 0;
+            float v = 0;
+            int[] rgba = new int[4];
+            for (int vertex = 0; vertex < 4; vertex++) {
+                int at = (q * 4 + vertex) * ints;
+                px[vertex] = Float.intBitsToFloat(data[at]);
+                py[vertex] = Float.intBitsToFloat(data[at + 1]);
+                pz[vertex] = Float.intBitsToFloat(data[at + 2]);
+                x += px[vertex] / 4;
+                y += py[vertex] / 4;
+                z += pz[vertex] / 4;
+                for (int c = 0; c < 4; c++) {
+                    rgba[c] += data[at + 3] >>> (8 * c) & 255;
+                }
+                u += Float.intBitsToFloat(data[at + 4]) / 4;
+                v += Float.intBitsToFloat(data[at + 5]) / 4;
+                block += (short) data[at + 6] / 64f;
+                sky += (short) (data[at + 6] >>> 16) / 64f;
+                for (int axis = 0; axis < 3; axis++) {
+                    float p = axis == 0 ? px[vertex] : axis == 1 ? py[vertex] : pz[vertex];
+                    found.low[axis] = Math.min(found.low[axis], p);
+                    found.high[axis] = Math.max(found.high[axis], p);
+                }
+            }
+            if (!project(baseX + x, baseY + y, baseZ + z) || clip[0] < left || clip[0] > right || clip[1] < top
+                || clip[1] > bottom) {
+                continue;
+            }
+            float distance = (float) Math.sqrt(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]);
+            found.faces++;
+            found.nearest = Math.min(found.nearest, distance);
+            int slot = found.near.size();
+            if (slot == QUADS && found.near.get(slot - 1).distance <= distance) {
+                continue;
+            }
+            Face face = slot == QUADS ? found.near.remove(slot - 1) : new Face();
+            face.x = (cubeX << 4) + x;
+            face.y = (cubeY << 4) + y;
+            face.z = (cubeZ << 4) + z;
+            face.distance = distance;
+            face.layer = 3;
+            face.normal = normal(px, py, pz);
+            face.blockLight = block / 4;
+            face.skyLight = sky / 4;
+            face.red = rgba[0] / 4;
+            face.green = rgba[1] / 4;
+            face.blue = rgba[2] / 4;
+            face.alpha = rgba[3] / 4;
+            face.shade = (face.red + face.green + face.blue) / 3f;
+            face.u = u;
+            face.v = v;
+            int into = found.near.size();
+            while (into > 0 && found.near.get(into - 1).distance > distance) {
+                into--;
+            }
+            found.near.add(into, face);
         }
         return found;
     }

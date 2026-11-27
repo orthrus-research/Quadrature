@@ -80,6 +80,15 @@ final class TranslucentCube {
         return quads * 4;
     }
 
+    /**
+     * The quads as they were built, before any sort, in the game's block vertex format as ints: for the screen
+     * probe, which reads them here rather than from the buffer the GPU draws, so the buffer is never read back.
+     * Not to be changed.
+     */
+    int[] built() {
+        return meshed;
+    }
+
     /** Whether the eye, in world coordinates, has moved more than a block from where the quads were last sorted. */
     boolean stale(double eyeX, double eyeY, double eyeZ) {
         if (Double.isNaN(sortedX)) {

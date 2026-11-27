@@ -2237,7 +2237,7 @@ Each is a system property, read once, and costs nothing when unset.
 | `quadrature.terrain.visibility=all` | Quadrature draws every meshed cube in the view's volume and reach, with no search |
 | `quadrature.terrain.gameSelection=true` | Quadrature draws only the cubes the game selected |
 | `quadrature.terrain.gameSelection=inverse` | Quadrature draws only the cubes the game did not select |
-| `quadrature.terrain.probeRect=x0,y0,x1,y1` | On one settled frame in 240, logs the nearest cubes holding faces in that rectangle of a captured frame, with each face's position, facing and light, and whether the held mesh is identical to one made afresh from the cube source. Add `,width,height` when the capture's size is not the viewport's |
+| `quadrature.terrain.probeRect=x0,y0,x1,y1` | On one settled frame in 240, logs the nearest cubes holding faces in that rectangle of a captured frame, with each face's position, facing and light, and whether the held mesh is identical to one made afresh from the cube source; then the translucent layer's cubes there, each face with its vertex color and texture coordinate, read from the quads as built (never from the buffer drawn). Add `,width,height` when the capture's size is not the viewport's |
 | `quadrature.terrain.probePoints=x,y;x,y` | With `probeRect`: logs the color and depth the frame holds at those pixels after each opaque layer, after distant terrain and after the translucent layer |
 | `quadrature.terrain.draw=direct` | Each layer of each cube is drawn with a call of its own, its matrix in a uniform, from the same pages |
 | `quadrature.terrain.pages=mapped` | Pages stay mapped for writing and meshes are copied into them |
