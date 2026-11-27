@@ -2238,6 +2238,103 @@ Distant water's top now stands a 256th of a block above the game's surface
 | The far shores, in the horizon's band above row 400 | 4 to 17 pixels a view where water meets land in one pixel, in both directions; one of them a stray of gray in sea-east |
 | A second run of the same JAR | no pixel changed in any of the six views |
 
+### 21.4 The water set: design, 2026-11-27
+
+A draft for agreement. 21.1 agreed the water set and held it until near terrain drew near water;
+near terrain has drawn the translucent layer since PLAN item 12e, so nothing it waited on is left.
+This record sets out what the shaded path showed of water today, what the set must answer, and
+the order it is built in. It is P4-B3's second half.
+
+**The shaded path, measured.** The water tour of 21.3 with the targets, the version 5 stage shown
+and `quadrature.distant.shaded=on`, on the build of 21.3's last table:
+
+- Near water does not show. The near field is gray streaks over a near-black bed; distant water
+  begins at the join. The probe at a near pixel: sky after the opaque layers (they go to the
+  targets), 1, 1, 1 after the stage and distant terrain, 50, 49, 50 after the translucent layer,
+  whose rectangle holds near water's tops 138 blocks out with quads identical to a fresh build.
+- The translucent diagnostic's cell mode reads cells 0, 230 and 0, 58 where the forward path reads
+  water's 53, 55, from a texture of 5 levels on both paths: the atlas is bound, the texture
+  coordinates are not the quads'. The program keeps one vertex stride and one vertex array for
+  every layer. With the targets on it widens both to 36 bytes, so that kept opaque vertices carry
+  their quad's header, and the translucent layer's quads, still in the game's 28 bytes, are read
+  through them: every vertex after a draw's first from the wrong place. Not repaired; the set
+  removes the draw it breaks.
+- The target writers take 4.8 to 6.0 ms of GPU a frame over the tour, and a dark seam runs down
+  the near field at the middle of the sea-east view. Neither is looked into here.
+
+**What the forward path showed.** At the join near and distant water are two blended surfaces
+told apart by two tests of one edge (21.3). Where neither draws, the bed shows; where both draw,
+water is blended over water. Two fixes settle it on the forward path: the margin that keeps
+distant water inside near terrain's columns, and the lift that hands distant water the tie in
+depth. On the shaded path distant water writes no depth, so the lift cannot settle the tie there
+(not seen yet: near water does not show on that path).
+
+**What the set answers.** One water surface a pixel, decided by depth alone, written by near
+and distant water alike, and composited once. Then:
+
+- No pixel is drawn by two waters and none is left by both, whatever the two tests decide at the
+  edge: in the strip both write, and the nearer stays.
+- Water needs no back-to-front order: it is written without blending. The other translucents
+  keep theirs.
+- The forward and shaded paths draw water the same way; only where the composite sits differs.
+
+**The set.** Made by near terrain, the size of the window, beside A to D and with the same
+drawn-frame gate, on both paths:
+
+| Part | Holds |
+|---|---|
+| Color, 8 bits a channel | Step 1: the water's color as the forward path makes it, lit and fogged, alpha its cover. Step 2: 21.1's inputs, the tint, and sky light and cover in alpha |
+| Depth, 32-bit float, reversed | Opaque depth copied in before water is written; written by water nearer than it. Water's depth where the color's alpha is above 0 |
+| Normal, two channels | 21.1's; left out until a pass reads it |
+
+About 7.4 MB at 1280 by 720 without the normal. The depth copy is one blit of the opaque depth,
+which the forward path has in the game's framebuffer and the shaded path in the targets.
+
+**Writers.**
+
+- *Near water.* The mesher puts water's quads in a layer of their own beside the translucent
+  layer; the other translucents stay where they are. The water layer is drawn by a program with
+  vertex input of its own, into the set, with depth test and writes and no blending, unsorted.
+  It never passes through the opaque layers' stride.
+- *Distant water.* Into the same set by the same rule. Inside near terrain's columns it is still
+  discarded by the margin of 21.3: within near terrain's field a drained basin must not show
+  distant water standing over it. The lift turns into a drop: in the strip, near water, with its
+  image, is to win the tie, so distant water stands a 256th under the game's surface.
+
+**The composite.** One full-screen pass blends the set's color over the picture by its alpha
+and writes water's depth into the frame, so that what comes after meets water as it meets it
+now. On the forward path it follows the opaque layers and distant terrain; on the shaded path it
+follows the stage's display, as distant water does today. The other translucents are drawn
+after it, sorted, as now. Step 2 hands the set to the shader thread's water pass inside the
+stage, before its display pass; the composite then goes.
+
+**Taken out when the set lands.** The lift; distant water's forward draws (`WATER_WITH`'s water,
+`WATER_LEFT`, `WATER_ALONE`); water in the translucent layer's sorted draw. The margin and the
+side faces stay.
+
+**Order of building.**
+
+| Step | Built | Done when |
+|---|---|---|
+| 1 | Water's own layer in the mesher, drawn forward as now | The water tour and the forest tour unchanged, frame for frame, on the forward path |
+| 2 | The set and the composite on the forward path; near water written into it | The water tour against step 1 within the `near` profile, the strip and the join apart |
+| 3 | Distant water into the set; the lift turned into the drop | The water tour at the join: no hole, no water over water (21.3's checks, the bright count added) |
+| 4 | The shaded path: the set after the targets, the composite after the stage | The water tour on the shaded path with near water showing and step 3's checks |
+| 5 | The set in 21.1's form for the shader thread | Waits on the shader thread's water pass |
+
+**Open.**
+
+- Whether step 1's color is to hold the shaded color at all, or the set goes to 21.1's inputs at
+  once with a composite that lights them. The first keeps today's look while the set is proved;
+  the second writes one format.
+- Block light: 21.1 stores sky light only. Water lit by a torch needs block light or the stage's
+  emitters.
+- Translucents behind water, glass under the surface: drawn after the composite they meet water's
+  depth and are hidden where today they show through.
+- The view from under the surface, and water seen through water, which the set gives up (21.1).
+- The cost: the depth copy, the two writers and the composite against today's draws, measured in
+  P4-V3.
+
 ## 22. Edits from afar: design
 
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain
