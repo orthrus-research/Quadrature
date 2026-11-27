@@ -821,17 +821,21 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   renderer.
 - Added: 2026-11-20
 
-### Far translucent terrain read at texel centers
-- Code: `FRAGMENT_TRANSLUCENT` and `drawTranslucent` in `src/main/java/cc/orthrus/quadrature/terrain/TerrainProgram.java`,
+### Translucent terrain kept to its own sprite
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/terrain/TextureInset.java`, applied in `CubeMesher.java`;
+  `FRAGMENT_TRANSLUCENT` and `drawTranslucent` in `src/main/java/cc/orthrus/quadrature/terrain/TerrainProgram.java`;
   the switch in `TranslucentCube.java`
-- Source: original. Facts used: the GLSL 4.60 built-ins `textureQueryLevels`, `textureQueryLod`, `textureSize` and
-  `textureLod`; that the game's block atlas keeps each sprite's levels of detail apart, so that a texel of a coarse
-  level holds one sprite or a share of one and a filtered sample between texels mixes in the sprites beside it; and
-  what the per-factor diagnostic measured on far water (DISTANT 21.3). Past the second-to-last level each of the two
-  levels read is read at the center of the texel holding the coordinate, and the two mixed by the fraction between
-  them. Reading a coarse level unfiltered to keep atlas neighbors out is common knowledge in texture-atlas writing;
-  no code from another renderer.
-- Added: 2026-11-26
+- Source: original. Facts used: that the game's fluid renderer gives a quad its sprite's exact edges as texture
+  coordinates, so that a coordinate on an edge belongs to the sprite beside it in the atlas; that the atlas keeps
+  each sprite's levels of detail apart, so that a texel of a coarse level holds one sprite or a share of one and a
+  filtered sample near its side mixes in the sprites beside it; the GLSL 4.60 built-ins `textureQueryLevels`,
+  `textureQueryLod`, `textureSize` and `textureLod`; and what the per-factor diagnostic measured on far water
+  (DISTANT 21.3). Each quad's coordinates are pulled toward its center by 1/1024 of their span at each edge; past
+  the second-to-last level each of the two levels read is read at the center of the texel holding the coordinate,
+  and the two mixed by the fraction between them. Insetting texture coordinates from a sprite's edge, and reading a
+  coarse level unfiltered to keep atlas neighbors out, are common knowledge in texture-atlas writing (the opaque
+  path's face records already take the rectangle 0.1% inward); no code from another renderer.
+- Added: 2026-11-27
 
 ### The game's chunk system taken over in cubic worlds
 - Code: `src/main/java/cc/orthrus/quadrature/terrain/GameChunks.java`, `EntityPass.java`, `EntityPassHost.java`,

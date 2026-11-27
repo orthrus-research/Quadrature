@@ -430,6 +430,10 @@ final class CubeMesher {
         if (translucentCount > 0) {
             byte[] bytes = new byte[translucentCount * CubeMesh.STRIDE];
             translucent.getByteBuffer().duplicate().get(bytes);
+            if (TranslucentCube.CENTERED) {
+                // No texture coordinate on its sprite's edge, where the atlas gives the sprite beside it.
+                cc.orthrus.quadrature.core.terrain.TextureInset.apply(bytes, translucentCount);
+            }
             built.translucent(bytes, translucentCount);
         }
         for (int a = 0; a < ADDED.length; a++) {

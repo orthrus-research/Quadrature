@@ -39,9 +39,11 @@ final class TranslucentCube {
     static final int DEBUG_MODE = OWN ? debugMode(System.getProperty("quadrature.terrain.translucent.debug")) : -1;
 
     /**
-     * How the translucent layer reads the block texture: past the second-to-last level of detail at texel centers, so
-     * that far water mixes in no sprite beside its own (TerrainProgram), unless
-     * {@code -Dquadrature.terrain.translucent.sampling=plain}, which reads it as the opaque layers do.
+     * Whether the translucent layer keeps to each quad's own sprite: its quads' texture coordinates pulled off the
+     * sprite's edge as they are built ({@code TextureInset}), and the texture read past the second-to-last level of
+     * detail at texel centers (TerrainProgram), so far water mixes in no sprite beside its own. Unless
+     * {@code -Dquadrature.terrain.translucent.sampling=plain}, which keeps the game's coordinates and reads the texture
+     * as the opaque layers do.
      */
     static final boolean CENTERED = !"plain".equals(System.getProperty("quadrature.terrain.translucent.sampling"));
 

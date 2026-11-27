@@ -373,9 +373,9 @@ final class TerrainProgram {
     /**
      * The translucent layer's fragment stage. Past the texture's second-to-last level of detail, each of the two levels
      * read is read at the center of the texel that holds the coordinate, and the two mixed by the fraction between
-     * them: a texel at a coarse level holds a whole sprite or a share of one, and a sample between texels there mixes
-     * in the sprites beside it in the atlas. Water a few hundred blocks off, its blocks under a pixel tall, otherwise
-     * shows rows where every sample falls between sprites, gray across the water (DISTANT, 21.3). Nearer it is read
+     * them: a texel at a coarse level holds a whole sprite or a share of one, and a filtered sample near its side mixes
+     * in the sprites beside it in the atlas. The quads' coordinates are kept off their sprite's edge as they are built
+     * ({@code TextureInset}), so the texel holding one is always its own sprite's (DISTANT, 21.3). Nearer it is read
      * as before.
      */
     private static final String FRAGMENT_TRANSLUCENT = FRAGMENT_FADED
