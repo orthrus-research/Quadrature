@@ -13,7 +13,10 @@ import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import io.github.opencubicchunks.cubicchunks.api.client.IClientBuildWork;
 import io.github.opencubicchunks.cubicchunks.api.client.ICubeSnapshot;
 
+import java.util.BitSet;
+
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockRendererDispatcher;
@@ -53,6 +56,11 @@ final class CubeMesher {
     private boolean translucentStarted;
     private boolean translucentDrawing;
     private int translucentCount;
+    /**
+     * Which of the translucent layer's quads are water's, by their place in mesh order: the water set's writer is to
+     * take them (DISTANT 21.4). Marked as each block is meshed; the layer's order is not changed.
+     */
+    private final BitSet waterQuads = new BitSet();
     /**
      * Layers other mods add to the game's list after the translucent one, such as GTCEu: Reloaded's bloom layer, meshed
      * where Quadrature takes over the game's chunk system ({@link GameChunks}, PLAN item 12g): drawn by the game's
@@ -434,7 +442,7 @@ final class CubeMesher {
                 // No texture coordinate on its sprite's edge, where the atlas gives the sprite beside it.
                 cc.orthrus.quadrature.core.terrain.TextureInset.apply(bytes, translucentCount);
             }
-            built.translucent(bytes, translucentCount);
+            built.translucent(bytes, translucentCount, (BitSet) waterQuads.clone());
         }
         for (int a = 0; a < ADDED.length; a++) {
             if (addedCounts[a] > 0) {
@@ -554,12 +562,16 @@ final class CubeMesher {
                                 translucent.begin(QUADS, DefaultVertexFormats.BLOCK);
                                 translucent.setTranslation(-minX, -minY, -minZ);
                             }
+                            int before = translucent.getVertexCount();
                             try {
                                 dispatcher.renderBlock(state, pos, world, translucent);
                             } catch (RuntimeException e) {
                                 if (failures++ < 5) {
                                     Quadrature.LOGGER.error("A block model failed for {} at {}", state, pos, e);
                                 }
+                            }
+                            if (isWater(state)) {
+                                waterQuads.set(before / 4, translucent.getVertexCount() / 4);
                             }
                         }
                         for (int a = 0; a < ADDED.length; a++) {
@@ -740,6 +752,14 @@ final class CubeMesher {
     }
 
     /**
+     * Whether a state is water as the water set takes it: drawn by the game's fluid renderer, of the water material.
+     * A fluid drawn by a model of its own is not, and stays with the other translucents.
+     */
+    static boolean isWater(IBlockState state) {
+        return state.getRenderType() == EnumBlockRenderType.LIQUID && state.getMaterial() == Material.WATER;
+    }
+
+    /**
      * The number a state's row of the material table has, the row filled if no mesher has met the
      * state before. Without a table, only the number.
      */
@@ -885,6 +905,7 @@ final class CubeMesher {
             translucent.reset();
         }
         translucentCount = 0;
+        waterQuads.clear();
         for (int a = 0; a < ADDED.length; a++) {
             if (addedStarted[a]) {
                 if (addedDrawing[a]) {

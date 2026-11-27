@@ -1406,7 +1406,8 @@ public final class Terrain
         }
         releaseTranslucent(key);
         if (built.translucentCount() > 0) {
-            translucents.put(key, new TranslucentCube(x, y, z, built.translucentVertices(), built.translucentCount()));
+            translucents.put(key, new TranslucentCube(x, y, z, built.translucentVertices(), built.translucentCount(),
+                built.waterQuads()));
         }
         releaseAdded(key);
         for (int a = 0; a < addedLayers.length; a++) {
@@ -2995,11 +2996,14 @@ public final class Terrain
         }
         if (TranslucentCube.OWN) {
             long held = 0;
+            long waterQuads = 0;
             for (TranslucentCube cube : translucents.values()) {
                 held += cube.vertexCount();
+                waterQuads += cube.waterQuadCount();
             }
-            line += String.format("; translucent: %d cubes holding %d k vertices, %d drawn last frame, %d first sorts and "
-                    + "%d sorts again, %.3f ms a frame sorting on average", translucents.size(), held / 1000,
+            line += String.format("; translucent: %d cubes holding %d k vertices, %d k quads of them water's and %d others, "
+                    + "%d drawn last frame, %d first sorts and %d sorts again, %.3f ms a frame sorting on average",
+                translucents.size(), held / 1000, waterQuads / 1000, held / 4 - waterQuads,
                 translucentDrawnLastFrame, translucentFirstSorts, translucentSorts,
                 frames == 0 ? 0.0 : translucentSortNanos / 1e6 / frames);
         }

@@ -77,10 +77,17 @@ final class BuiltCube {
     /** The translucent layer's vertices and how many, where own terrain draws it ({@link TranslucentCube#OWN}); null without. */
     private byte[] translucent;
     private int translucentCount;
+    /** Which of the translucent layer's quads are water's, by their place in mesh order. */
+    private java.util.BitSet waterQuads;
 
-    void translucent(byte[] vertices, int vertexCount) {
+    void translucent(byte[] vertices, int vertexCount, java.util.BitSet water) {
         translucent = vertices;
         translucentCount = vertexCount;
+        waterQuads = water;
+    }
+
+    java.util.BitSet waterQuads() {
+        return waterQuads;
     }
 
     byte[] translucentVertices() {

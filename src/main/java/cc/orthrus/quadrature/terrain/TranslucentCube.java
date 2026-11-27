@@ -90,11 +90,17 @@ final class TranslucentCube {
     private double sortedZ;
     /** The mesh a draw takes: this cube's buffer as its first layer. */
     final CubeMesh mesh;
+    /**
+     * Which quads, by their place in mesh order, are water's (DISTANT 21.4). Held for the water set's writer; the draw
+     * here takes every quad in one order as before.
+     */
+    private final java.util.BitSet water;
 
-    TranslucentCube(int x, int y, int z, byte[] vertices, int vertexCount) {
+    TranslucentCube(int x, int y, int z, byte[] vertices, int vertexCount, java.util.BitSet water) {
         this.x = x;
         this.y = y;
         this.z = z;
+        this.water = water;
         this.quads = vertexCount / 4;
         IntBuffer ints = ByteBuffer.wrap(vertices, 0, vertexCount * CubeMesh.STRIDE).order(ByteOrder.nativeOrder()).asIntBuffer();
         this.meshed = new int[quads * QUAD_INTS];
@@ -119,6 +125,16 @@ final class TranslucentCube {
 
     int vertexCount() {
         return quads * 4;
+    }
+
+    /** How many of the quads are water's. */
+    int waterQuadCount() {
+        return water.cardinality();
+    }
+
+    /** Whether the quad at a place in mesh order is water's. */
+    boolean isWater(int quad) {
+        return water.get(quad);
     }
 
     /**
