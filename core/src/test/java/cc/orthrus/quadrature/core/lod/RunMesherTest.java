@@ -101,6 +101,9 @@ class RunMesherTest {
                             if (outward && here == RunTile.OPAQUE && !space(beside)) {
                                 skirt.set(cell);
                             }
+                            if (here == RunTile.WATER && beside != RunTile.WATER && beside != RunTile.OPAQUE) {
+                                water.set(cell);
+                            }
                         }
                         if (here == RunTile.OPAQUE && space(beside)) {
                             opaque.set(cell);
@@ -154,6 +157,28 @@ class RunMesherTest {
             TileMesh mesh = mesh(Tiles.fill(blocks));
             assertTrue(mesh.layerCount(TileMesh.CUTOUT) > 0 && mesh.layerCount(TileMesh.WATER) > 0);
             assertMatchesBlocks(blocks, mesh);
+        }
+    }
+
+    @Test
+    void aLakeBesideLowerGroundShowsAWallOfWater() {
+        int water = code(2, RunTile.WATER);
+        // West half: a stone bed to 10 and water to 14. East half: stone to 8 and air above.
+        Tiles.Blocks blocks = (x, z, y) -> x < 32 ? (y < 10 ? STONE : y < 14 ? water : AIR) : (y < 8 ? STONE : AIR);
+        TileMesh mesh = mesh(Tiles.fill(blocks));
+        assertMatchesBlocks(blocks, mesh);
+        int group = TileMesh.group(TileMesh.WATER, FaceRecord.EAST);
+        assertEquals(64, mesh.count(group), "one wall face a column along the step");
+        for (int i = 0; i < mesh.count(group); i++) {
+            long face = mesh.record(group, i);
+            assertEquals(31, FaceRecord.x(face));
+            assertEquals(10 - FLOOR, FaceRecord.y(face));
+            assertEquals(4, FaceRecord.height(face));
+            assertEquals(15, FaceRecord.light(face));
+        }
+        // Water meets water and the bank nowhere else: no wall on the other three sides.
+        for (int direction : new int[] {FaceRecord.NORTH, FaceRecord.SOUTH, FaceRecord.WEST}) {
+            assertEquals(0, mesh.count(TileMesh.group(TileMesh.WATER, direction)), "direction " + direction);
         }
     }
 

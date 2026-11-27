@@ -567,7 +567,9 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   joined row by row from bit masks, not by the article's ordered search; the skirt is the
   part of a tile's outer sides that its neighbor hides, so a tile closes itself.
 - Not taken: any mesher's source.
-- Added: 2026-11-15
+- Added: 2026-11-15. Water's side faces, 2026-11-26: the leaves' rule run for water, a face for each
+  stretch of the column beside that is open space neither water nor opaque, its upper edge lowered
+  with the surface; original.
 
 ### Corner occlusion
 - Code: `RunMesher.java` (`corner`, `topOcclusion`, `sideOcclusion`)

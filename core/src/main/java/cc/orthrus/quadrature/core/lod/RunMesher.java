@@ -15,8 +15,11 @@ import java.util.Arrays;
  *       unbroken stretch of this column's opaque runs overlaps, however many materials the stretch
  *       crosses; the face carries the material at its top.
  *   <li><b>Leaves.</b> The same, run by run, but no face against opaque runs or other leaves.
- *   <li><b>Water.</b> Top faces only, in a layer of their own. The bed under water is space's
- *       floor and is meshed as opaque.
+ *   <li><b>Water.</b> In a layer of their own: a top face where the run above is neither water
+ *       nor opaque, and against each of the four columns beside it a side face for each stretch
+ *       of that column's space that is neither water nor opaque, so a river's step or a lake's
+ *       edge over lower ground shows a wall of water. The bed under water is space's floor and is
+ *       meshed as opaque.
  *   <li><b>Tops merge.</b> Top faces of one layer, material, height, sky light and occlusion
  *       join into rectangles, along the axes on which their corners' occlusion agrees: both
  *       where no corner is closed in, one for ground along a wall.
@@ -216,11 +219,14 @@ public final class RunMesher {
                     bottom(TileMesh.CUTOUT, x, z, c, bottom, material);
                 }
                 for (int d = FaceRecord.NORTH; d <= FaceRecord.EAST; d++) {
-                    leafSides(x, z, c, d, bottom, top, material);
+                    sides(TileMesh.CUTOUT, RunTile.LEAVES, x, z, c, d, bottom, top, material);
                 }
             } else if (kind == RunTile.WATER) {
                 if (above && tile.kind[r + 1] != RunTile.OPAQUE && tile.kind[r + 1] != RunTile.WATER) {
                     top(TileMesh.WATER, x, z, c, top, material);
+                }
+                for (int d = FaceRecord.NORTH; d <= FaceRecord.EAST; d++) {
+                    sides(TileMesh.WATER, RunTile.WATER, x, z, c, d, bottom, top, material);
                 }
             }
         }
@@ -297,7 +303,12 @@ public final class RunMesher {
         return found;
     }
 
-    private void leafSides(int x, int z, int c, int direction, int bottom, int top, int material) {
+    /**
+     * The side faces of a leaves or water run, of kind {@code own}, in {@code layer}: one for each
+     * stretch of the column beside it that is open space of another kind than its own and not
+     * opaque. Leaves show against water and water against leaves, as each lets the other be seen.
+     */
+    private void sides(int layer, byte own, int x, int z, int c, int direction, int bottom, int top, int material) {
         int n = c + STEP[direction];
         int from = NONE;
         for (int r = tile.start[n]; r < tile.start[n + 1]; r++) {
@@ -310,24 +321,24 @@ public final class RunMesher {
                 break;
             }
             byte kind = tile.kind[r];
-            boolean shows = kind != RunTile.OPAQUE && kind != RunTile.LEAVES && open(r);
+            boolean shows = kind != RunTile.OPAQUE && kind != own && open(r);
             if (shows && from == NONE) {
                 from = Math.max(runBottom, bottom);
             }
             if (!shows && from != NONE) {
-                leafSide(x, z, n, direction, from, runBottom, material);
+                side(layer, x, z, n, direction, from, runBottom, material);
                 from = NONE;
             }
             if (shows && runTop >= top) {
-                leafSide(x, z, n, direction, from, top, material);
+                side(layer, x, z, n, direction, from, top, material);
                 from = NONE;
             }
         }
     }
 
-    private void leafSide(int x, int z, int n, int direction, int from, int to, int material) {
+    private void side(int layer, int x, int z, int n, int direction, int from, int to, int material) {
         int floor = tile.floorY();
-        mesh.add(TileMesh.group(TileMesh.CUTOUT, direction), FaceRecord.side(x, z, from - floor, to - from,
+        mesh.add(TileMesh.group(layer, direction), FaceRecord.side(x, z, from - floor, to - from,
                 direction, material, light(n, to), sideOcclusion(n, direction, from, to)));
         mesh.span(from, to);
     }

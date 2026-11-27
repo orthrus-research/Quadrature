@@ -46,7 +46,7 @@ runs to 2.7 to 4.6 (section 5), which is what makes keeping tiles for re-meshing
 | Opaque tops and bottoms | Where the run above or below is space |
 | Opaque sides | Against each of the four columns beside: one face for each stretch of that column's space that an unbroken stretch of opaque runs overlaps, whatever materials it crosses. The face carries the material at its top |
 | Leaves | The same, run by run; no face against opaque runs or other leaves |
-| Water | Top faces only, in their own layer. The bed is meshed as opaque |
+| Water | In their own layer: tops where the run above is neither water nor opaque, and against each of the four columns beside, a side face for each stretch of that column's space that is neither water nor opaque. The bed is meshed as opaque |
 | Detail | Plants and snow layers are space and make no face |
 | Merged tops | Top faces of one layer, material, height, sky light and occlusion join into rectangles, along the axes on which their corners' occlusion agrees |
 | Closed tile | On the four outer sides, what the neighbor hides of each stretch of opaque runs becomes skirt faces, one a hidden piece, so the sides are covered from floor to surface |
@@ -104,7 +104,6 @@ children and whether one tile lies under another.
 - Crossfade between levels, the coverage map that hands columns to near terrain, the light's
   view of distant tiles, a stage of its own in the frame graph.
 - Images beyond level 0 and below a side face's top block; rotated and mirrored images. Leaves are drawn solid.
-- Water's side faces: a water tile beside lower ground shows no wall of water.
 - Detail runs tinting the top under them.
 - The overlay of edited terrain, and with it any use of the exposure rule.
 - Where the world ends: the terrain preview does not say, so a bound is a setting.

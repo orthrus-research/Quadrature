@@ -33,7 +33,8 @@ import org.lwjgl.opengl.GL45;
  * is made, by distance from the eye, exactly as near terrain's program applies it: with the shared
  * fog on (see {@code DistantHook.fog}) both fade by one rule.
  *
- * <p>Water's top faces are lowered to the level the game draws a water surface at
+ * <p>Water's top faces, and the upper edges of its side faces, are lowered to the level the game
+ * draws a water surface at
  * ({@link NearCover#WATER_SURFACE_DROP}), so near and distant water meet without a step. Water is the
  * last layer and is blended over the opaque ones by the alpha of the game's water image, which the
  * material carries as its cover: the game draws near water so, over its bed, and distant water drawn
@@ -209,6 +210,8 @@ final class DistantProgram {
         "        faceBelow = float(y) + float(extent + 1u) - place.y;",
         "        faceInto = direction == 2u ? vec2(0.0, 0.01) : direction == 3u ? vec2(0.0, -0.01)",
         "            : direction == 4u ? vec2(0.01, 0.0) : vec2(-0.01, 0.0);",
+        "        // A water side's upper edge meets its lowered surface; topDrop is 0 for every other layer.",
+        "        place.y -= along * topDrop;",
         "    }",
         "    faceLevel = int(tile.level);",
         "    faceShows = tile.shows;",
