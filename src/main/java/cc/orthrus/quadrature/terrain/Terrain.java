@@ -1754,7 +1754,10 @@ public final class Terrain
         long stamp = meshVersion * 31 + tableVersion * 17 + settledVersion;
         boolean moved = mainView.originCubeX() != coverage.originCubeX() || mainView.originCubeZ() != coverage.originCubeZ()
             || mainView.originCubeY() != coverageOriginY;
-        if (stamp == coverageStamp && !moved || frames - coverageFrame < COVERAGE_FRAMES) {
+        // A pass that asked for heights is followed by one that takes the answers in, and one that stopped
+        // asking at its share of time by one that asks for the rest, whether or not anything held changed:
+        // once near terrain has settled nothing does, and the columns waited for good.
+        if (stamp == coverageStamp && !moved && !coverageDue || frames - coverageFrame < COVERAGE_FRAMES) {
             return;
         }
         long start = System.nanoTime();
@@ -1823,6 +1826,7 @@ public final class Terrain
             checkCoverage(lowX, lowZ);
             finished = System.nanoTime();
         }
+        boolean stopped = false;
         if (surfaceHeights.present()) {
             // A guard: columns are asked about beside their meshes, so here only one whose version moved
             // with no mesh of it made since, or that was meshed before coverage began, is left to ask.
@@ -1842,6 +1846,7 @@ public final class Terrain
                             heightsInPass++;
                             if (System.nanoTime() >= deadline) {
                                 heightCapTrips++;
+                                stopped = true;
                                 break asking;
                             }
                         }
@@ -1849,6 +1854,7 @@ public final class Terrain
                 }
             }
         }
+        coverageDue = stopped || surfaceHeights.present() && !surfaceHeights.answered().isEmpty();
         lastCoverageNanos = System.nanoTime() - start;
         coverageScanNanos += scanned - start + finished - banded;
         coverageBandNanos += banded - scanned;
@@ -1859,6 +1865,8 @@ public final class Terrain
     }
 
     private int coverageOriginY;
+    /** Whether the last pass left answers to take in or columns to ask about, so the next is due though nothing changed. */
+    private boolean coverageDue;
 
     /** What the coverage map is told of a cube: meshed, known to draw nothing, held, or no longer held. */
     private byte coverageState(long key) {
