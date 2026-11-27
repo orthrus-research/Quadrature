@@ -100,6 +100,15 @@ final class DistantProgram {
      */
     static final float BOX_VIEW_PUSH = 0.01f;
 
+    /**
+     * How far inside near terrain's columns distant water must lie to give a place up, as a share of
+     * a pixel's step across the ground: a sixteenth. The rasterizer places near water's edge from
+     * corners snapped to its sub-pixel grid, while distant water tests the exact place at a pixel's
+     * center; a center within that grid's step of the edge was decided differently by the two and
+     * went to neither (DISTANT 21.3).
+     */
+    static final float JOIN_WATER_MARGIN = 1f / 16;
+
     /** Room in the fragment stage for every level's bits: 8 levels of up to 16 tiles a side. */
     private static final int MASK_UINTS = 64;
 
@@ -409,20 +418,41 @@ final class DistantProgram {
         "    int bit = tile.y * acrossTiles + tile.x;",
         "    return ((shownMask[level * maskWords + (bit >> 5)] >> uint(bit & 31)) & 1u) != 0u;",
         "}",
-        "void main() {",
-        "    // What near terrain draws is left to it. With its coverage map: a chunk column whose surface",
-        "    // it has meshed, over the heights its cubes span. Without: the box of cubes it meshes.",
-        "    bool inside;",
+        "// Whether near terrain draws a place. With its coverage map: a chunk column whose surface it",
+        "// has meshed, over the heights its cubes span. Without: the box of cubes it meshes.",
+        "bool nearHolds(vec3 place) {",
         "    if (coverSide > 0) {",
-        "        inside = false;",
-        "        if (fromOrigin.y >= nearMinimum.y && fromOrigin.y < nearMaximum.y) {",
-        "            ivec2 column = ivec2(floor((fromOrigin.xz + faceInto - coverMinimum) / 16.0));",
-        "            if (all(greaterThanEqual(column, ivec2(0))) && all(lessThan(column, ivec2(coverSide)))) {",
-        "                inside = texelFetch(cover, column, 0).r == 3u;",
-        "            }",
+        "        if (place.y < nearMinimum.y || place.y >= nearMaximum.y) {",
+        "            return false;",
         "        }",
-        "    } else {",
-        "        inside = all(greaterThanEqual(fromOrigin, nearMinimum)) && all(lessThan(fromOrigin, nearMaximum));",
+        "        ivec2 column = ivec2(floor((place.xz + faceInto - coverMinimum) / 16.0));",
+        "        if (any(lessThan(column, ivec2(0))) || any(greaterThanEqual(column, ivec2(coverSide)))) {",
+        "            return false;",
+        "        }",
+        "        return texelFetch(cover, column, 0).r == 3u;",
+        "    }",
+        "    return all(greaterThanEqual(place, nearMinimum)) && all(lessThan(place, nearMaximum));",
+        "}",
+        "void main() {",
+        "    // A pixel's step across the ground, taken before any fragment is discarded.",
+        "    vec2 footprint = fwidth(fromOrigin.xz);",
+        "    // What near terrain draws is left to it.",
+        "    bool inside = nearHolds(fromOrigin);",
+        "    if (inside && imaged == 0) {",
+        "        // Water gives a place up only inside near terrain's columns by more than a fraction of",
+        "        // a pixel. Near water's edge is where the rasterizer puts it, from corners snapped to its",
+        "        // grid; this test is exact at the pixel's center. A center on the edge between the two",
+        "        // would otherwise go to neither, and show the sea bed through the surface. In the strip",
+        "        // left both draw water.",
+        "        vec2 margin = footprint * " + JOIN_WATER_MARGIN + ";",
+        "        inside = nearHolds(fromOrigin + vec3(margin.x, 0.0, 0.0))",
+        "            && nearHolds(fromOrigin - vec3(margin.x, 0.0, 0.0))",
+        "            && nearHolds(fromOrigin + vec3(0.0, 0.0, margin.y))",
+        "            && nearHolds(fromOrigin - vec3(0.0, 0.0, margin.y))",
+        "            && nearHolds(fromOrigin + vec3(margin.x, 0.0, margin.y))",
+        "            && nearHolds(fromOrigin + vec3(margin.x, 0.0, -margin.y))",
+        "            && nearHolds(fromOrigin + vec3(-margin.x, 0.0, margin.y))",
+        "            && nearHolds(fromOrigin - vec3(margin.x, 0.0, margin.y));",
         "    }",
         "    if (overlay == 1) {",
         "        // The box view's second draw: only what the box holds; near terrain hides it by depth.",
