@@ -821,6 +821,18 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   renderer.
 - Added: 2026-11-20
 
+### Far translucent terrain read at texel centers
+- Code: `FRAGMENT_TRANSLUCENT` and `drawTranslucent` in `src/main/java/cc/orthrus/quadrature/terrain/TerrainProgram.java`,
+  the switch in `TranslucentCube.java`
+- Source: original. Facts used: the GLSL 4.60 built-ins `textureQueryLevels`, `textureQueryLod`, `textureSize` and
+  `textureLod`; that the game's block atlas keeps each sprite's levels of detail apart, so that a texel of a coarse
+  level holds one sprite or a share of one and a filtered sample between texels mixes in the sprites beside it; and
+  what the per-factor diagnostic measured on far water (DISTANT 21.3). Past the second-to-last level each of the two
+  levels read is read at the center of the texel holding the coordinate, and the two mixed by the fraction between
+  them. Reading a coarse level unfiltered to keep atlas neighbors out is common knowledge in texture-atlas writing;
+  no code from another renderer.
+- Added: 2026-11-26
+
 ### The game's chunk system taken over in cubic worlds
 - Code: `src/main/java/cc/orthrus/quadrature/terrain/GameChunks.java`, `EntityPass.java`, `EntityPassHost.java`,
   `CubicWorlds.java`, `AddedLayerCube.java`, the added layers in `CubeMesher.java`, `BuiltCube.java` and

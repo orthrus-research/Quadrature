@@ -371,6 +371,35 @@ final class TerrainProgram {
     private static final String FRAGMENT_TARGETS_FADED = fadeFragment(FRAGMENT_TARGETS, "eyePosition", "in vec3 eyePosition;");
 
     /**
+     * The translucent layer's fragment stage. Past the texture's second-to-last level of detail, each of the two levels
+     * read is read at the center of the texel that holds the coordinate, and the two mixed by the fraction between
+     * them: a texel at a coarse level holds a whole sprite or a share of one, and a sample between texels there mixes
+     * in the sprites beside it in the atlas. Water a few hundred blocks off, its blocks under a pixel tall, otherwise
+     * shows rows where every sample falls between sprites, gray across the water (DISTANT, 21.3). Nearer it is read
+     * as before.
+     */
+    private static final String FRAGMENT_TRANSLUCENT = FRAGMENT_FADED
+        .replace("layout(location = 0) out vec4 result;", String.join("\n",
+            "layout(location = 0) out vec4 result;",
+            "vec4 sampleBlocks(vec2 uv) {",
+            "    int last = textureQueryLevels(blocks) - 1;",
+            "    float lod = textureQueryLod(blocks, uv).y;",
+            "    if (last < 1 || lod <= float(last - 1)) {",
+            "        return texture(blocks, uv);",
+            "    }",
+            "    float level = min(lod, float(last));",
+            "    int low = min(int(floor(level)), last);",
+            "    int high = min(low + 1, last);",
+            "    vec2 lowSize = vec2(textureSize(blocks, low));",
+            "    vec2 highSize = vec2(textureSize(blocks, high));",
+            "    vec4 a = textureLod(blocks, (floor(uv * lowSize) + 0.5) / lowSize, float(low));",
+            "    vec4 b = textureLod(blocks, (floor(uv * highSize) + 0.5) / highSize, float(high));",
+            "    return mix(a, b, level - float(low));",
+            "}"))
+        .replace("    vec4 color = texture(blocks, textureCoordinate) * vertexColor;",
+            "    vec4 color = sampleBlocks(textureCoordinate) * vertexColor;");
+
+    /**
      * A diagnostic's fragment stage ({@code quadrature.terrain.translucent.debug}): every fragment the cube's draw
      * writes is opaque and shows one factor of what it would have written. Mode 0, one color for the whole cube; 1,
      * the block texture's color; 2, its alpha as gray; 3, the vertex color times the light map; 4, the level of detail
@@ -392,7 +421,7 @@ final class TerrainProgram {
             "    } else {",
             "        result = vec4(cubeColor, 1.0);",
             "    }"));
-    private final int[] fadePrograms = new int[6];
+    private final int[] fadePrograms = new int[7];
     private final float[] fadeInverse = new float[9];
 
     private static final int RECORDS_BINDING = 0;
@@ -403,6 +432,11 @@ final class TerrainProgram {
     private int program;
     private int cubeModelViewLocation;
     private int fogModeLocation;
+    /** The translucent layer's program ({@link #FRAGMENT_TRANSLUCENT}) and its value of {@code inUse}. */
+    private int translucentProgram;
+    private int translucentModelViewLocation;
+    private int translucentFogModeLocation;
+    private static final int TRANSLUCENT = 10;
     /** The per-cube color diagnostic's program, made only where it is asked for; its value of {@code inUse}. */
     private int cubeColorProgram;
     private int cubeColorModelViewLocation;
@@ -500,6 +534,22 @@ final class TerrainProgram {
         }
         CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
         GL20.glUniformMatrix4fv(cubeModelViewLocation, false, cubeModelView);
+        GL11.glDrawArrays(QUADS, mesh.first(layer), mesh.count(layer));
+    }
+
+    /** Draws one layer of one cube as {@link #draw} does, with the translucent layer's reading of the texture. */
+    void drawTranslucent(CubeMesh mesh, int layer, float x, float y, float z) {
+        if (inUse != TRANSLUCENT) {
+            GL20.glUseProgram(translucentProgram);
+            GL20.glUniform1i(translucentFogModeLocation, fogMode);
+            inUse = TRANSLUCENT;
+        }
+        if (boundBuffer != mesh.buffer(layer)) {
+            boundBuffer = mesh.buffer(layer);
+            GL45.glVertexArrayVertexBuffer(vertexArray, 0, boundBuffer, 0, vertexStride);
+        }
+        CubeMatrix.compose(modelView, x, y, z, cubeModelView, 0);
+        GL20.glUniformMatrix4fv(translucentModelViewLocation, false, cubeModelView);
         GL11.glDrawArrays(QUADS, mesh.first(layer), mesh.count(layer));
     }
 
@@ -838,6 +888,9 @@ final class TerrainProgram {
         program = link(fadeVertex(VERTEX));
         cubeModelViewLocation = GL20.glGetUniformLocation(program, "cubeModelView");
         fogModeLocation = GL20.glGetUniformLocation(program, "fogMode");
+        translucentProgram = link(fadeVertex(VERTEX), FRAGMENT_TRANSLUCENT);
+        translucentModelViewLocation = GL20.glGetUniformLocation(translucentProgram, "cubeModelView");
+        translucentFogModeLocation = GL20.glGetUniformLocation(translucentProgram, "fogMode");
         if (TranslucentCube.DEBUG_CUBES) {
             cubeColorProgram = link(fadeVertex(VERTEX), FRAGMENT_CUBE_COLOR);
             cubeColorModelViewLocation = GL20.glGetUniformLocation(cubeColorProgram, "cubeModelView");
@@ -877,6 +930,7 @@ final class TerrainProgram {
         fadePrograms[3] = targetsProgram;
         fadePrograms[4] = targetsFacesProgram;
         fadePrograms[5] = emissiveProgram;
+        fadePrograms[6] = translucentProgram;
         for (int which = 0; which < 2; which++) {
             faceCommandBuffers[which] = GL45.glCreateBuffers();
             faceRecordBuffers[which] = GL45.glCreateBuffers();

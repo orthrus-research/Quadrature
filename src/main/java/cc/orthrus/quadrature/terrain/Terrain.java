@@ -1573,6 +1573,9 @@ public final class Terrain
                 float[] color = TranslucentCube.DEBUG_COLORS[TranslucentCube.debugColor(cube.x, cube.y, cube.z)];
                 program.drawCubeColor(cube.mesh, 0, (float) ((cube.x << 4) - cameraX),
                     (float) ((cube.y << 4) - cameraY), (float) ((cube.z << 4) - cameraZ), color[0], color[1], color[2]);
+            } else if (TranslucentCube.CENTERED) {
+                program.drawTranslucent(cube.mesh, 0, (float) ((cube.x << 4) - cameraX),
+                    (float) ((cube.y << 4) - cameraY), (float) ((cube.z << 4) - cameraZ));
             } else {
                 program.draw(cube.mesh, 0, (float) ((cube.x << 4) - cameraX), (float) ((cube.y << 4) - cameraY),
                     (float) ((cube.z << 4) - cameraZ));
