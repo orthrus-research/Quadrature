@@ -2158,6 +2158,59 @@ with the same state as before; that code is not touched. The pass's own timer en
 the targets are written and so no longer counts the water on the shaded path. Not yet run in
 the game.
 
+### 21.3 Water at the join, measured, 2026-11-26
+
+A tour of open sea and two river drops, the places picked from Riven's terrain atlas of seed
+8675309 at scale 1 (open sea with no dry column within 416 blocks; drops of 34 and 24 blocks
+viewed from 400 blocks off), at 1280 by 720, textures held still. Water tours made before the
+generator's changes of November stand underground in today's world.
+
+**Side faces.** Distant water now has side faces where it stands over lower ground (section 2's
+table). Over the tour they change at most 0.03% of a view's pixels against the build without
+them; no step lay in view where a wall would show at size.
+
+**A gray line across water, a pixel tall.** In the river view, 352 pixels of one row read
+neutral gray (73, 73, 73) in the water some 220 blocks out, with near terrain's water above and
+below it. Found by measuring each step in turn:
+
+- Near terrain's opaque layers leave the pixel as sky; distant terrain leaves it as the dark
+  bed, as it leaves the rows beside it, its water discarded inside near terrain's box. The gray
+  comes in the translucent layer.
+- The cubes holding translucent faces there hold only water tops, with the 27 cubes around
+  them loaded and quads identical to a build made afresh: the geometry is right. Each cube drawn
+  in one color shows the row written by one cube's water, mid-cube, no seam.
+- Split into factors, the row differs in the texture's sample alone (93, 93, 93 with alpha 194
+  against 45, 66, 244 and 178), at a level of detail near 3.6 there as around it. The atlas cell
+  read is 54, 55 on that row and the water's 53, 55 on every other, and the place in the cell is
+  exactly its edge.
+
+The game's fluid renderer gives a quad its sprite's exact edges as texture coordinates. The view
+looks due west, so a row of pixels is a line of constant x, and one row's centers fall on the
+boundary between two columns of water blocks: every sample on it is at the sprite's edge, which
+the atlas counts as the next sprite's. Elsewhere the same thing shows as single stray pixels of
+gray, black or purple in water (7 to 19 a view in the sea views). It is the game's own behavior,
+seen because the shared fog no longer hides near terrain past 192 blocks.
+
+The fix (PROVENANCE, translucent terrain kept to its own sprite): each translucent quad's
+texture coordinates are pulled toward its center by 1/1024 of their span at each edge as it is
+built, and past the second-to-last level of detail the texture is read at texel centers.
+Reading at texel centers alone changed no pixel, as the cell mode had foretold.
+`-Dquadrature.terrain.translucent.sampling=plain` gives the game's coordinates and reading.
+
+| Over the tour, the fix against `plain` on one build and world | |
+|---|---|
+| The gray row (river view) | 352 pixels, gone; the pixel reads water, 35, 50, 171 |
+| Stray pixels in the sea views | 7 to 19 a view, each now its neighbors' water color |
+| Other changes | 7 pixels on thin flowing water in the second river view, a texel's difference |
+| Translucent layer, GPU, median of the summaries' medians | 0.092 ms against 0.090 (runs taken one after the other: no cost shows at this size) |
+
+**Two faults met on the way.** The coverage map left columns waiting for good once near terrain
+had settled (it was worked out again only when what was held changed, so the answers it had
+asked for and the columns past its time cap were never taken in): 575 of 625 columns waited
+where 96, the outer ring, should. Fixed; it is still not the default join, since the line above
+showed under it as under the box once it settled. And the line was first put at near terrain's
+edge from the camera's height and field of view; the probe's geometry put it 26 blocks nearer.
+
 ## 22. Edits from afar: design
 
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain
