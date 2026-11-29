@@ -241,7 +241,7 @@ reopened.
 | S1 | Terrain to the horizon, unvisited land included: rings to level 7 sampled from the client's terrain preview (D12) | Built |
 | S2 | What players change shows from afar: cubes that differ from generation, reduced to runs and merged into tiles | Not built |
 | S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Not built; in scope |
-| S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Not built |
+| S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Built and measured (DISTANT 24); the overlay's version is 0 until S2 exists |
 | S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built; parts not run in a game (DISTANT 18.4) |
 | S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Partly built (DISTANT 4, 21) |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
@@ -284,6 +284,11 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   messages are Cubature's, asked of it by requisition; the open question is the rule for cells wider than a block.
 - *P4-V1, measured:* DISTANT 23 (ledger run 466). The spikes follow new materials, not tiles: each refresh regenerates
   the mip levels of the whole material image array. Fixes are ranked there.
+- *P4-B2, done:* DISTANT 24. Per-tile versions and tickets in the schedule, kept runs beside each stored tile, and a
+  store on disk per world and dimension, checked against the preview by sampling one stored tile again. On the arrival
+  tour the first picture after a join came 0.05 s after the preview against 2.5 s cold, every tile was stored at 4.7 s
+  against 107.1 s, and the settled views are identical to a cold start's on every pixel (Workbench ledger runs 472 and
+  473). Asked of Cubature: the preview's identity, and preview work before the preview is built.
 - *P4-B4, built (fixes 1, 3 and 4):* DISTANT 23. Over the arrival's first 75 seconds, windows with a frame at or over
   25 ms fell from 33 to 2 and the worst frame from 121.1 to 65.6 ms, every view unchanged on every pixel. Fix 2,
   filling the table at the join, waits on the preview listing its states.

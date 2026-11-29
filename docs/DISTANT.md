@@ -2625,7 +2625,9 @@ which makes every file of the world stale at once, and every tile is let go and 
 tile the check samples is level 0 beside the viewer, which a cold join samples early anyway.
 
 **Asked of Cubature:** the preview's identity through the cube source (the offer's identity on a server; on a
-single-player client the generator's), with which the version would be exact and the check's sample unneeded.
+single-player client the generator's), with which the version would be exact and the check's sample unneeded; and
+work on its client preview pool before the preview is built, which would let a join read its tiles while a server's
+client still builds the preview (24.6).
 
 ### 24.5 The log
 
@@ -2633,3 +2635,34 @@ At a join two lines say when the first picture was drawn and when every tile the
 the world's first frame and from its preview's arrival, and how many tiles came from disk; the check's outcome is
 logged. With `-Dquadrature.frameLog=true` the summary adds tiles read and sampled with each one's time, the kept
 runs' memory, and the store's reads, absences, stale and unreadable files, writes, bytes on disk and evictions.
+
+### 24.6 Measured, 2026-11-28
+
+Two sessions of the arrival tour on one instance and world (seed 2485331, scale 4, 1280 by 720, the targets made and
+the shaded path on, textures still, the frame tail logged), on 4bf54ba, each on a fresh copy of the instance with the
+store's folder named for the world: first with the folder empty, then with it as the first session left it. Workbench
+ledger runs 472 and 473, finding `tile-store-first-picture`.
+
+| From the preview's arrival | Cold start | Warm store |
+|---|---|---|
+| The first distant picture | 2.5 s | 0.05 s |
+| Every wanted tile stored (912) | 107.1 s | 4.7 s |
+| The first view settled | 108 s | 16 s |
+| Tiles sampled, read from disk by then | 928, 0 | 22, 943 |
+| After the far jump, every wanted tile stored | about 30 s | about 5 s |
+
+- **The picture.** The four settled views of the warm session are identical to the cold session's on every pixel
+  (`frames.compare`, profile exact). The check sampled the level 0 tile beside the viewer again and found it equal to
+  its copy on disk, a second after the first picture and before the last tile was stored.
+- **What a join waits for still.** The preview on the lab's server is built by the client after the join: 2.9 and 3.2
+  seconds from the world's first frame in the two sessions. Tiles are read on Cubature's preview pool, which takes
+  work only once the preview exists, so the first picture came 3.3 seconds after the world's first frame where it
+  could come with it (24.4).
+- **Frames on arrival.** From the preview's arrival to the last tile stored, no one-second window of the frame tail
+  held more than one frame at or over 25 ms in either session: the worst was 34.6 ms cold and 46.0 ms warm, the
+  highest 95th percentile 9.8 and 10.9 ms. After the far jump the warm session stored its tiles in five seconds and
+  had windows of 4 and 6 such frames (worst 37.5 ms) where the cold session, storing them over thirty, had 3 and 1
+  (worst 30.2 ms); the capture's own frame, 250 to 311 ms, falls in both.
+- **Cost.** Writing a tile took 1.95 ms on a pool thread and reading one 1.09 ms, meshing 1 ms either way. The 1,444
+  tiles of the cold session took 12.6 MiB on disk, about 9 KiB a tile. The kept runs took 78.4 MiB of heap beside 912
+  stored tiles.
