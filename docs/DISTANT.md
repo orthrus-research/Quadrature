@@ -2755,9 +2755,35 @@ whose square holds tiles whose versions moved a notice of them. Requests and pat
 messages; the integrated server's stay in the process, so single player takes the same path. The server sends runs
 only: the rest of the picture is sampled from the seed on the client, as before.
 
-### 25.5 Measured
+### 25.5 Measured, 2026-11-29
 
-Not yet run in a game.
+Two sessions of the tour `overlay-build-2485331` on one instance and world (seed 2485331, scale 4, 1280 by 720,
+textures still, the overlay's and the far view's logs on), Riven's launch on Cubature's standalone world: a dedicated
+server and its client on one machine. Cubature's far-view branch and this one stand in, Quadrature built against
+that Cubature. The tour looks east from 2 km (-5000.5, 180, 12000.5), flies to the site, fills a 32 by 32 by 160 gold
+tower from Y 40 to 199 at x -3016 to -2985, z 11984 to 12015 with five `fill` commands, and looks from 2 km again.
+Workbench ledger runs 476 and 478, finding `p4-b1-overlay-from-afar`.
+
+| | First session, fresh world | Second session, the same world |
+|---|---|---|
+| The fill's 66 cubes reduced, off the tick | 0.19 to 2.7 ms a cube; 19 buried cubes left out as sealed rock | none (the fills change nothing) |
+| From the fill to the notice at the client | 0.56 s | |
+| To the patches received (8 tiles, levels 0 to 6) | 0.66 s | 0.15 s after the answer at the join |
+| To the stored level-0 tiles drawn with their patches | 0.67 s | |
+| The tile drawn at 2 km (level 3), built with the held patch once wanted | 2.2 s after the player left the site | 52 s after the join, as the first view's tiles arrived |
+| The view from 2 km against the view before the fill (`frames.compare`, profile near) | 0.02% of pixels changed, all on the tower | equal to the first session's after view (0% over the threshold) |
+| `FAR_VIEW` in the server's tick, mean and 95th percentile | 0.012 and 0.008 ms over the minute of the fill; 0.002 and 0.006 ms idle | 0.003 to 0.004 ms |
+
+- **Within a stated time.** A stored tile takes a build within the notice's second and a round trip: 0.67 s here,
+  at most about 1.1 s while the client is near the server. A tile that is wanted only later, as one at 2 km is once
+  the player has left, is drawn with its first build, the patch held already. The second session's first view showed
+  the tower from the index read at the server's start (47 cubes over 2 tiles in 6 ms) and answered at the join.
+- **The tick.** Over the minute of the fill the far view took 14 ms of the server thread in all, about 0.2 ms for
+  each cube copied with its surfaces, almost all in the fill's tick; outside it a few microseconds a tick, the
+  sending of messages. Everything else ran on the far view's worker.
+- **Not run:** single player, whose integrated server answers through the same messages (Workbench's launches are a
+  dedicated server and its client); a large paste; a server under many players. The tile store's folder is named for
+  the server's address, which takes a new port each session, so the second session sampled its tiles again (24.3).
 
 ### 25.6 Left
 
