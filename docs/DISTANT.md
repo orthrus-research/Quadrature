@@ -3329,6 +3329,13 @@ the whole screen every 4 ticks, 100 frames; the tour's capture follows at the fa
 - **The coverage map closes it.** With near terrain's coverage map, distant terrain gives a column up only once near
   terrain has meshed its surface; the same flight shows no pit in any frame (run 494). The map is now the default
   join while distant terrain is drawn (`CoverageMap.wanted`; `-Dquadrature.coverage=false` gives the box rule).
+  Its cost, worked out when what is held changes and no oftener than every twenty frames (VERIFICATION, Coverage
+  brought up to date: 0.18 to 0.46 ms a pass at the mean), now comes with distant terrain; section 27's runs were
+  made under the box rule.
+- **The water join under the map** (run 513, the water tour of 21.3, the map against the box on one build): no hole
+  and no bright water in the sea views under either; five views within `near`; in sea-east 90,203 pixels at most 9
+  levels apart, a band of near terrain's outer columns where the map gives the water to distant terrain and the box
+  gave it to near terrain: one surface, the step between near and distant water.
 - **It opened distant columns into caves**, which the box had kept out: from a cave, the surface band above is not
   meshed, the column read as waiting, and distant terrain drew every height of it, the whole view a column's side
   (run 498). Near terrain now also holds what lies under a known surface band where the band waits or lies outside
@@ -3359,7 +3366,7 @@ with it off on 9142a1e):
 ### 28.6 A short view distance
 
 The short tour at 4 chunks across, with Cubature's vertical distance at 12: the sea, the land and the flight (runs
-511 and, after the fix, the final short run).
+511 and, after the fix, 514).
 
 - **The game's fog hid all of distant terrain.** Distant terrain drew 396 tiles, 2.96 ms of its GPU timer, and none
   showed: the game's fog stayed at 48 to 64 blocks. The shared fog replaced the game's only where its end was the

@@ -298,7 +298,7 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   percentile) without fix 2, and long frames no longer follow new materials. Memory: 67 MiB of video memory and 232
   MiB of live heap, 73 of it the kept runs. The desktop shared the card, so the bar is to be measured again on a quiet
   one; the overlay of edits (P4-B1) is not measured.
-- *P4-V2, run:* DISTANT 28 (Workbench ledger runs 471 to 512 named `p4-v2-*`). Leaving the world lets distant
+- *P4-V2, run:* DISTANT 28 (Workbench ledger runs 471, 475, 477, 482, 494, 498, 502, 505 and 507 to 514). Leaving the world lets distant
   terrain's tiles and arena go at once with no thread of Cubature's or Quadrature's left; a change of dimension and a
   rejoin come back within the `repeat` profile, the tile store giving the place back in 9 to 10 s; kept tiles after a
   far jump draw one level a place with no hole; caves, the hand and a short view distance pass; the shaded path's
