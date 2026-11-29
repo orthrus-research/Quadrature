@@ -223,6 +223,12 @@ final class Distant {
     private long gpuFaces;
     /** Whether each timer's frame drew images, and under {@code detail=alternate} the GPU time of each kind of frame. */
     private final boolean[] timerImaged = new boolean[TIMERS];
+    /** The water layer's own pair of timestamps a frame, wherever it is drawn, and whether the frame drew it. */
+    private final int[] waterStart = new int[TIMERS];
+    private final int[] waterEnd = new int[TIMERS];
+    private final boolean[] waterTimed = new boolean[TIMERS];
+    private long waterNanos;
+    private long waterSamples;
     private long imagedNanos;
     private long imagedSamples;
     private long imagedFaces;
@@ -421,11 +427,13 @@ final class Distant {
         DriverMessageAccess.enter("distant water");
         try {
             program.layers(DistantProgram.WATER_INTO_SET);
+            int timer = waterTimer();
             lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
                 passDaylight, cover,
                 (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
                 imageFade, passFading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
                 joinBand);
+            GL33.glQueryCounter(waterEnd[timer], GL33.GL_TIMESTAMP);
         } catch (RuntimeException failure) {
             DistantHook.sampling(false);
             unsettle();
@@ -493,11 +501,13 @@ final class Distant {
                 // No water set: water is blended over what is drawn here, out of the depth, so that what is
                 // under it stays the bed for whatever reads the depth afterwards.
                 program.layers(DistantProgram.WATER_FORWARD);
+                int timer = waterTimer();
                 lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
                     passDaylight, cover,
                     (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
                     imageFade, fading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
                     joinBand);
+                GL33.glQueryCounter(waterEnd[timer], GL33.GL_TIMESTAMP);
                 program.layers(DistantProgram.OPAQUE);
             }
             if (captured && DistantSettings.SHADED_IMAGES && DistantHook.shaded()) {
@@ -1156,12 +1166,25 @@ final class Distant {
             for (int i = 0; i < TIMERS; i++) {
                 timerStart[i] = GL15.glGenQueries();
                 timerEnd[i] = GL15.glGenQueries();
+                waterStart[i] = GL15.glGenQueries();
+                waterEnd[i] = GL15.glGenQueries();
                 // A query must be issued once before its result can be asked for.
                 GL33.glQueryCounter(timerStart[i], GL33.GL_TIMESTAMP);
                 GL33.glQueryCounter(timerEnd[i], GL33.GL_TIMESTAMP);
+                GL33.glQueryCounter(waterStart[i], GL33.GL_TIMESTAMP);
+                GL33.glQueryCounter(waterEnd[i], GL33.GL_TIMESTAMP);
             }
             return;
         }
+        if (waterTimed[timer] && GL15.glGetQueryObjecti(waterEnd[timer], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            long nanos = GL33.glGetQueryObjecti64(waterEnd[timer], GL15.GL_QUERY_RESULT)
+                - GL33.glGetQueryObjecti64(waterStart[timer], GL15.GL_QUERY_RESULT);
+            if (nanos >= 0) {
+                waterNanos += nanos;
+                waterSamples++;
+            }
+        }
+        waterTimed[timer] = false;
         // The pair about to be reused was issued eight frames ago; its result is ready or is dropped.
         if (GL15.glGetQueryObjecti(timerEnd[timer], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
             long nanos = GL33.glGetQueryObjecti64(timerEnd[timer], GL15.GL_QUERY_RESULT)
@@ -1184,6 +1207,19 @@ final class Distant {
         }
     }
 
+    /**
+     * Starts this frame's water timer, once the frame's opaque draw has read the pair it reuses; the caller
+     * issues the end. A frame whose opaque draw never ran times no water.
+     */
+    private int waterTimer() {
+        int timer = (int) (frame % TIMERS);
+        if (timersMade) {
+            GL33.glQueryCounter(waterStart[timer], GL33.GL_TIMESTAMP);
+            waterTimed[timer] = true;
+        }
+        return timer;
+    }
+
     /** The timing log's lines for distant terrain. */
     private String summary() {
         StringBuilder line = new StringBuilder("Distant terrain: tiles wanted/stored by level");
@@ -1204,6 +1240,9 @@ final class Distant {
             gpuSamples == 0 ? 0.0 : gpuNanos / 1e6 / gpuSamples, mostGpuNanos / 1e6, gpuSamples,
             gpuSamples == 0 ? 0 : gpuFaces / gpuSamples,
             cpuSamples == 0 ? 0.0 : cpuNanos / 1e6 / cpuSamples));
+        line.append(String.format("%n  water: GPU %.3f ms mean (%d samples, its own timer, %s)",
+            waterSamples == 0 ? 0.0 : waterNanos / 1e6 / waterSamples, waterSamples,
+            TerrainHook.writesWaterSet() ? "into near terrain's water set" : "drawn forward"));
         line.append(String.format("%n  tops with occlusion: %s; level 0's images: %s", DistantSettings.OCCLUDED_TOPS >= LEVELS
                 ? "every level" : DistantSettings.OCCLUDED_TOPS == 0 ? "none" : "levels 0 to " + (DistantSettings.OCCLUDED_TOPS - 1),
             !DistantSettings.DETAIL ? "off" : !DistantSettings.DETAIL_ALTERNATE ? "on"
@@ -1283,6 +1322,8 @@ final class Distant {
         gpuNanos = 0;
         gpuSamples = 0;
         gpuFaces = 0;
+        waterNanos = 0;
+        waterSamples = 0;
         imagedNanos = 0;
         imagedSamples = 0;
         imagedFaces = 0;
