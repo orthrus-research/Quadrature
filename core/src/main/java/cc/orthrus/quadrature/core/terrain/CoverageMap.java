@@ -75,6 +75,8 @@ public final class CoverageMap {
     private boolean all = true;
     private int unanswered;
     private int[] surface = new int[0];
+    /** The lowest cube of each column's surface band, or {@link #NONE}: what lies below it is under the ground. */
+    private int[] floor = new int[0];
     private int[] bandLow = new int[0];
     private int[] bandHigh = new int[0];
     private final int[] counts = new int[4];
@@ -99,6 +101,7 @@ public final class CoverageMap {
             bandHigh = new int[sizeX * sizeX];
             touched = new boolean[sizeX * sizeX];
             surface = new int[sizeX * sizeX];
+            floor = new int[sizeX * sizeX];
         }
         java.util.Arrays.fill(cubes, (byte) 0);
         java.util.Arrays.fill(bandLow, NONE);
@@ -188,11 +191,13 @@ public final class CoverageMap {
                 }
                 byte state;
                 int at = NONE;
+                int bottom = NONE;
                 if (top < 0) {
                     state = NOT_LOADED;
                 } else if (bandLow[column] != NONE) {
                     // The band is known: the column is as far along as the least of the band's cubes.
                     at = bandHigh[column];
+                    bottom = bandLow[column];
                     boolean any = false;
                     boolean waits = false;
                     boolean missing = false;
@@ -216,13 +221,15 @@ public final class CoverageMap {
                         state = NO_SURFACE;
                     } else {
                         at = y - upward + originY;
+                        bottom = at - 1;
                         byte beneath = y == 0 ? 0 : cubes[((y - 1) * sizeX + z) * sizeX + x];
                         state = found == CUBE_MESHED && beneath != CUBE_HELD ? SURFACE_MESHED : SURFACE_WAITING;
                     }
                 }
-                changed |= state != columns[column];
+                changed |= state != columns[column] || bottom != floor[column];
                 columns[column] = state;
                 surface[column] = at;
+                floor[column] = bottom;
                 counts[state]++;
                 if (state == SURFACE_MESHED && bandLow[column] == NONE) {
                     unanswered++;
@@ -251,6 +258,32 @@ public final class CoverageMap {
     /** Every column's state, {@link #side} to a row, x fastest, the first at the box's lowest x and z. */
     public byte[] states() {
         return columns;
+    }
+
+    /**
+     * Every column's lowest surface band cube, or {@link #NONE} where the band is not known, laid out as
+     * {@link #states}.
+     */
+    public int[] floors() {
+        return floor;
+    }
+
+    /**
+     * Whether near terrain draws a place in a column of its box, by the column's state and the lowest
+     * cube of its surface band: everywhere over the box's heights where the surface is meshed; below
+     * the band where the surface is known and waits, or lies outside the box, since what near terrain
+     * holds under the ground is drawn as it is meshed and is seen only from inside it, from a cave;
+     * nowhere else, so that ground near terrain has not meshed yet is drawn by distant terrain. The
+     * distant draw asks the same of each fragment.
+     */
+    public static boolean held(byte state, int floorCubeY, double blockY) {
+        if (state == SURFACE_MESHED) {
+            return true;
+        }
+        if ((state == SURFACE_WAITING || state == NO_SURFACE) && floorCubeY != NONE) {
+            return blockY < floorCubeY * 16.0;
+        }
+        return false;
     }
 
     /** Columns along a side of the box. */

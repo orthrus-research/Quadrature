@@ -228,4 +228,34 @@ class CoverageMapTest {
         assertFalse(CoverageMap.wanted("false", "own"));
         assertFalse(CoverageMap.wanted("no", "own"));
     }
+
+    @Test
+    void nearTerrainHoldsWhatLiesUnderAKnownSurface() {
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500));
+        // A surface that waits: under its band near terrain holds the column, from the band up it does not.
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 95.9));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 96));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, CoverageMap.NONE, -1000));
+        // A surface outside the box, above it from a cave.
+        assertTrue(CoverageMap.held(CoverageMap.NO_SURFACE, 9, 44));
+        assertFalse(CoverageMap.held(CoverageMap.NO_SURFACE, CoverageMap.NONE, 44));
+        assertFalse(CoverageMap.held(CoverageMap.NOT_LOADED, 6, 0));
+    }
+
+    @Test
+    void theBandsFloorIsKeptAndMovesTheGeneration() {
+        CoverageMap map = new CoverageMap();
+        map.begin(0, 4, 0, 1, 2);
+        map.cube(0, 4, 0, CoverageMap.CUBE_HELD);
+        map.band(0, 0, 5, 6);
+        map.finish(100);
+        int middle = map.side() + 1;
+        assertEquals(5, map.floors()[middle]);
+        long generation = map.generation();
+        map.update();
+        map.band(0, 0, 3, 4);
+        map.finish(100);
+        assertEquals(3, map.floors()[middle]);
+        assertNotEquals(generation, map.generation());
+    }
 }
