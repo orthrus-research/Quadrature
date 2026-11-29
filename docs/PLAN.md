@@ -87,7 +87,7 @@ refusals in a client; a real second renderer; the canonical 32 km world; an 8 GB
 | Phase 5 | Scene data for light beyond what is seen: opacity per block, which the mesher finds and does not keep, material and emission, a generation per cube, and changed regions |
 | Phase 2 | One multiplication by a composed projection and cube matrix in the terrain shader in place of two, against the 1,251 single pixels that still differ from the game's terrain: untested |
 | Phase 4 | Distant terrain representation, by memory per square kilometer |
-| Phase 4 | Mesh shaders as a second technique, measured on distant terrain |
+| Phase 4 | Mesh shaders as a second technique, measured on distant terrain: done (DISTANT 31) |
 | Phase 4 | The unexplained 1.67% difference on a settled horizon |
 | Phase 5 | Costs of shadows and indirect light at long range |
 | Phase 5 | The material model and its mapping from LabPBR; the shader format |
@@ -372,6 +372,14 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   frames at 2560 by 1440 differ by 0.000 ms; crowns' far sides cost 0.5 ms for 0.02% of pixels and are off by default
   and on the shaded path with the join's fade the writer audit finds nothing left changed (Workbench ledger runs 515 to
   525). No tier setting is needed.
+- *Mesh shaders as a second technique, done:* DISTANT 31. Distant terrain's opaque and leaf layers drawn by a task stage
+  that culls clusters of 32 faces by their boxes and a mesh stage that expands 16 faces a work group from the vertex
+  stage's own text, behind `quadrature.distant.technique`. On the RTX 3060, interleaved frame by frame at both forest
+  places held and on a flight, at 1280 by 720 and 2560 by 1440 and reaches 384 and 768, it is faster in every row: 0.6
+  to 2.0 ms (12 to 24%) held, 0.2 to 0.8 ms in flight; the picture is identical to the byte but for 10 or 11 pixels at
+  the horizon in the MAX highland views; the boxes add 3% to the arena and no page, and 2 to 3% to build time. Two
+  techniques are kept; the vertex one stays the default until the floor card, the tier benchmark's line and the shaded
+  path are measured with meshes (Workbench ledger runs 543 to 547 and 549).
 
 ## Capability and tier work
 

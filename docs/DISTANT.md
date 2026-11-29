@@ -3810,3 +3810,121 @@ use the nine views from above alone and the 2560 by 1440 sessions play only thos
 - Faces between leaves at level 0, for a crown as dense as near terrain's through the cut-out, would add faces and a
   tile store version; not needed at the resolutions measured.
 - 3840 by 2160, where level 1 could drop texels of the sparse leaves (30.3).
+
+## 31. Mesh shaders on distant terrain
+
+The carried Phase 4 item "mesh shaders as a second technique, measured on distant terrain" and REQUIREMENTS 5's
+measurement: the same terrain drawn with mesh shaders and with the current technique, frame time, memory and build cost.
+Measured on the RTX 3060 only, 2026-11-29.
+
+### 31.1 What is built
+
+Behind `quadrature.distant.technique`: `vertex` (the default) is the technique of section 16.8, each face record
+expanded in the vertex stage, one indirect draw a layer and page; `mesh` draws the opaque and leaf layers with a task
+and a mesh stage (`GL_NV_mesh_shader`, asked of `CapabilitySet` as mesh shaders; where they are absent or the stages
+do not build, the vertex technique draws and the log says why); `alternate` chooses one or the other a frame by a third
+bit of the frame's mix and times the two apart. Water, the debug views and the box view stay with the vertex technique.
+
+- **Clusters.** Each group of a tile's mesh is cut, in the order its records lie, into clusters of 32 faces, and each
+  cluster gets a box of 8 bytes in the tile's own units (`ClusterBounds`): x and z in cells, 7 bits each, y in blocks,
+  16 bits each, holding every corner exactly as the vertex stage places it. The boxes are made on the build threads, on
+  Cubature's preview pool, and follow the tints in the tile's block of the arena, only when the technique is not
+  `vertex`. They are not stored on disk.
+- **Task entries.** The frame's list cuts each drawn group into entries of up to 32 clusters (16 bytes: the tile's
+  record and the group's direction, the first face, the faces, the word of the first box), laid out by layer and page as
+  the commands are. A layer and page is one `glDrawMeshTasksNV` of as many work groups as entries.
+- **Task stage.** An invocation a cluster: the box is skipped when all eight corners lie beyond one of the view's four
+  side planes in clip space (which holds for reversed depth), or, with `quadrature.distant.mesh.facing=on` (the
+  default), when the eye lies on the back of every face's plane. The kept clusters' pieces are sent on in their order.
+- **Mesh stage.** A work group a piece of 16 faces (`quadrature.distant.mesh.faces=8`, 8): 64 vertices and 32
+  triangles, inside NVIDIA's guidance of 64 and 126. Each corner is built by the vertex stage's own text, now one function
+  (`DistantProgram.FACE`) that both stages call, and joined into the same two triangles, corners 0 1 2 and 2 1 3,
+  for the same fragment stage.
+- `quadrature technique <vertex|mesh|alternate> [facing|all]` sent by a tour's `tellraw` changes the technique from
+  then on, so one session captures the same views drawn each way.
+
+### 31.2 How it was measured
+
+The 32 km world (seed 2485331, scale four, `quadrature.distant.world=16384`), view distance 12, own terrain, reversed
+depth, the forward path, textures still, `--measure` on fresh copies of one instance, Quadrature 257025e with Cubature
+dd1614e2 standing in. The places are section 29's: the woodland and the highland, 14 views each, alternating 9 blocks in
+height, about 20 s a view. The flight is three segments of 18 s at 16 blocks a second at height 230 northward from the
+highland, joined by 9-block jumps, not the baseline's 60 s. MEDIUM is reach 384 with level 0's tops occluded, MAX reach
+768 with every level's. GPU time is distant terrain's own timer around the forward opaque and leaf draw, the two
+techniques interleaved frame by frame and paired by the 5 s report window; held windows count only with every wanted
+tile stored and none building. Frames were capped at 120 a second (about 600 samples a window), so the times are those
+of the card's state at the cap, the same for both techniques; at MAX and 2560 by 1440 on the highland the frame fell
+under the cap.
+
+### 31.3 Frame time
+
+Median window, vertex and mesh, and the median of the windows' differences; 52 to 54 windows at each held place, 8 or 9
+on the flight:
+
+| Output, reach | Place | Faces | Vertex | Mesh | Mesh less vertex | Workbench ledger run |
+|---|---|---|---|---|---|---|
+| 1280 by 720, 384 | woodland | 1.25 million | 2.635 ms | 2.014 ms | -0.618 ms (-23%) | 544 |
+| | highland | 2.37 million | 3.450 ms | 2.752 ms | -0.710 ms (-20%) | |
+| | flight | 1.34 million | 2.748 ms | 2.276 ms | -0.477 ms (-17%) | |
+| 1280 by 720, 768 | woodland | 2.19 million | 3.287 ms | 2.458 ms | -0.780 ms (-24%) | 545 |
+| | highland | 6.40 million | 7.716 ms | 6.826 ms | -0.890 ms (-12%) | |
+| | flight | 3.87 million | 4.010 ms | 3.797 ms | -0.188 ms (-5%) | |
+| 2560 by 1440, 384 | woodland | 1.25 million | 3.454 ms | 2.706 ms | -0.709 ms (-21%) | 546 |
+| | highland | 2.37 million | 5.982 ms | 4.758 ms | -1.193 ms (-20%) | |
+| | flight | 1.34 million | 3.417 ms | 2.922 ms | -0.514 ms (-16%) | |
+| 2560 by 1440, 768 | woodland | 2.19 million | 5.006 ms | 4.032 ms | -0.971 ms (-20%) | 547 |
+| | highland | 6.40 million | 14.201 ms | 12.152 ms | -2.044 ms (-14%) | |
+| | flight | 3.87 million | 7.760 ms | 6.977 ms | -0.789 ms (-10%) | |
+
+- **The mesh technique is faster in every row**, by 0.6 to 2.0 ms held and 0.2 to 0.8 ms in flight. The faces drawn are
+  the same, and equal to section 29's to the face (1,250,518 against N4's 1,250,500; 2,188,473 against N5's).
+- **Alternation charges neither technique.** A session at MAX and 1280 by 720 switched by chat in blocks of four views,
+  vertex, alternate, mesh, alternate, vertex, mesh, vertex, at both places (Workbench ledger run 549). Vertex alone read
+  3.27, 3.26 and 3.20 ms at the woodland and 3.20 and 3.18 within the alternating blocks; 7.68, 7.63 and 7.74 at the
+  highland against 7.64 and 7.53. Mesh alone read 2.54 and 2.43 against 2.43 and 2.41, and 6.64 and 6.64 against 6.75
+  and 6.67. The saving is about 0.8 ms (25%) at the woodland and 1.0 ms (13%) at the highland either way.
+- **The client thread** issues the draw in 0.020 to 0.071 ms by vertices and 0.024 to 0.091 ms by meshes, the task
+  entries' upload; the frame's list holds 2,214 to 12,054 task entries beside 1,367 to 7,766 commands.
+- **Facing.** Every timed session skipped clusters that face away. In the picture session (31.5), not interleaved, the
+  mesh technique read 2.04 to 2.07 ms culling by the view alone and 1.99 to 2.14 ms with facing: the tile's own test by
+  direction groups (`TileCulling.facing`) already skips most of what it could.
+
+### 31.4 Memory and build cost
+
+| | MEDIUM, woodland and highland | MAX, woodland and highland |
+|---|---|---|
+| Cluster boxes | 1.37 and 1.56 MiB, beside 43.0 and 48.9 MiB of face records | 3.78 and 4.65 MiB, beside 118.9 and 146.0 MiB |
+| Arena used, mesh technique built (ledger 544, 545) | 47.6 and 54.8 MiB | 132.3 and 164.3 MiB |
+| Arena used without boxes, section 29 (ledger 497, 499) | 46.2 and 53.3 MiB | 128.5 and 159.7 MiB |
+| Pages | 1 and 2, as before | 3 and 4, as before |
+
+- **The boxes are the only memory added:** 3.2% of the face records, 1.4 to 4.6 MiB of the arena once its 4 KiB
+  granules are counted, no page more. On the heap a resident tile holds 24 more integers.
+- **Build cost.** Making a tile's boxes took 27 to 45 us on the preview pool, the mean over the session's tiles, against
+  1.22 to 1.62 ms to mesh it: 2 to 3% of meshing, measured by wall time as meshing is.
+
+### 31.5 The picture
+
+- **The woodland, reach 384 with every level's tops occluded, 1280 by 720** (Workbench ledger run 543): the same two views captured by
+  vertices, by meshes culling by the view alone, by meshes with facing and by vertices again are identical to the byte
+  (`frames.compare exact`).
+- **Both places at MAX, 1280 by 720** (ledger run 549, the blocks drawn by one technique): the woodland's four views are
+  identical to the byte across the techniques. At the highland the vertex blocks repeat exactly, the mesh blocks repeat
+  exactly, and the two differ in 10 and 11 single pixels of 921,600 in each view, all in the top 90 rows at the horizon,
+  where the mesh technique shows ground the vertex technique leaves to the sky: far faces smaller than a pixel rasterized
+  from corners worked out by another stage. Within `near`; not traced further.
+
+### 31.6 Decided, and what is open
+
+**Two techniques.** The mesh technique is kept behind its switch as the measured second technique for distant terrain: on
+the RTX 3060 it draws the same faces into the same picture 5 to 24% faster, for 3% more arena and 2 to 3% more build
+time. The vertex technique stays the default, and the technique another vendor would need, water's and the debug views'.
+
+Making `mesh` distant terrain's default waits on:
+
+- the floor card. Published throughput puts the two near parity on Turing (research R2, 5.6); a rented RTX 2060 Super or
+  2070 running the four timing sessions and the block session would take about two hours;
+- the tier benchmark's line, fitted to the vertex draw (section 29.3), and S8's bar, set on it (section 27.5);
+- the shaded path: the mesh technique's program into the targets is built and has not run in a game.
+
+Not measured: 3840 by 2160, pieces of 8 faces, facing against none interleaved, the mesh technique on the shaded path.
