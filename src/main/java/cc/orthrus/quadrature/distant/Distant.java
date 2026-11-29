@@ -523,7 +523,6 @@ final class Distant {
         if (now == preview && identity == worldIdentity) {
             return preview != null;
         }
-        int held = residents.size();
         forget();
         if (identity != worldIdentity) {
             worldNanos = System.nanoTime();
@@ -532,14 +531,6 @@ final class Distant {
         preview = now;
         previewNanos = System.nanoTime();
         if (now == null) {
-            if (identity != -1 && arena.pages() > 0) {
-                // A world with no preview to draw from, such as another dimension: nothing is stored until one
-                // arrives, so the pages go too.
-                int pages = arena.pages();
-                arena.dispose();
-                Quadrature.LOGGER.info("Distant terrain: world {} has no terrain preview: {} tiles let go, {} arena "
-                    + "pages deleted.", identity, held, pages);
-            }
             return false;
         }
         int floor = source.minCubeY() * 16;
@@ -602,13 +593,31 @@ final class Distant {
      * The world was left with none in its place: the menu, or a connection the server closed. Every
      * tile is let go and the arena's pages are deleted now. A world replaced by another, as a change
      * of dimension does, is followed at that world's first pass instead ({@link #follow}), which lets
-     * the tiles go and keeps the pages for the new world; with no world there is no pass to do it, so
-     * the client tick asks for this. Does nothing while no world is followed and nothing is held.
+     * the tiles go and keeps the pages for the new world's tiles (one with no preview is {@link
+     * #withoutPreview}'s); with no world there is no pass to do it, so the client tick asks for this. Does nothing while no world is followed and nothing is held.
      */
     void left() {
         if (worldIdentity == -1 && preview == null && arena.pages() == 0) {
             return;
         }
+        letGo("the world was left");
+    }
+
+    /**
+     * A world is open and the cube source offers no terrain preview for it: another dimension, a
+     * server that withholds its seed, or a preview not built yet. Nothing is stored until one comes,
+     * so every tile goes and the arena's pages with them, from the client tick, whether or not a world
+     * pass runs. Does nothing while a preview is offered or nothing is held.
+     */
+    void withoutPreview() {
+        if (source.attached() && source.terrainPreview() != null || arena.pages() == 0 && residents.isEmpty()) {
+            return;
+        }
+        letGo("no terrain preview is offered for this world");
+        worldIdentity = source.attached() ? source.worldIdentity() : -1;
+    }
+
+    private void letGo(String why) {
         int held = residents.size();
         int building = inFlight.size();
         int pages = arena.pages();
@@ -619,8 +628,8 @@ final class Distant {
         arena.dispose();
         DistantHook.sampling(false);
         unsettle();
-        Quadrature.LOGGER.info(String.format("Distant terrain: the world was left: %d tiles let go (%.1f MiB), %d on "
-            + "their way withdrawn, %d arena pages deleted; %d tiles held now, arena %.1f MiB.", held, used / 1048576.0,
+        Quadrature.LOGGER.info(String.format("Distant terrain: %s: %d tiles let go (%.1f MiB), %d on their way "
+            + "withdrawn, %d arena pages deleted; %d tiles held now, arena %.1f MiB.", why, held, used / 1048576.0,
             building, pages, residents.size(), arena.capacityBytes() / 1048576.0));
     }
 
