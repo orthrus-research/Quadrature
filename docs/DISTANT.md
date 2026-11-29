@@ -1747,10 +1747,12 @@ level first.
 
 ### 18.2 What it costs
 
-On a cold join in the default order, the coarsest level's fill tiles and no others: 16 more
+On a cold join in the order `near`, the coarsest level's fill tiles and no others: 16 more
 tiles beside 764 (12 in the lab's world from the tour's place). In the arena, those tiles
 until the levels under them are whole. In the order `coarse` every level's fill tiles are
-built: 96 more, about 5 MiB at the worst moment.
+built: 96 more, about 5 MiB at the worst moment. In the order `meet`, the default, every
+level's fill tiles where finer ones do not yet draw their ground: in the lab's world from the
+kept tour's place 1,009 tiles sampled against 929 (28.3).
 
 In the fragment stage: no texture is read. A fragment of level k reads up to k words of the
 uniform bits, one for each finer level, and stops at the first that is set; level 0, which
@@ -1783,8 +1785,8 @@ tiles are stored, which is before its ring's.
 - A tile is shown only once the ground beside it is drawn within a level of its own, kept tiles
   included, so that its closed sides do not stand over much coarser ground; a kept tile is let go
   only once what replaces it is shown (28.3, `Meet`). Run in a game after the jump of 2 km: sides of
-  drawn tiles two levels apart, 26 to 90 from 5 to 12 s without the rule, are 0 but at 7 to 10 s,
-  where at most 8 remain, of tiles nothing else could stand in for.
+  drawn tiles two levels apart, 25 to 86 from 5 to 12 s without the rule, are 0 but 1 to 10 at 8 to
+  12 s, nearly all of tiles nothing else could stand in for.
 - How long the first tile takes is not changed by any of this: section 19.
 
 ## 19. Arrival: how long, and in what order
@@ -1819,11 +1821,12 @@ coarse cover from 34 to 40 down to 23 to 25 here; it does not hold coast forms o
 A client in single player borrows the server's generator, whose builds it shares; that was
 not measured.
 
-**Chosen then:** the coarsest level's fill tiles, then level 0, then outward (`order=near`).
-Cold: a first picture at 19 seconds, coarse ground to 8 km at 34, full detail about the viewer
-at 46, all at about 107. Finest first shows detail 16 seconds sooner and the horizon 55 later.
-Since a tile is shown only beside ground within a level (28.3) the default is `order=meet`,
-which builds that ground first; its cost against `near` is in 28.3.
+**Chosen:** every level together, a tile counted nearer by its side (`order=meet`), since a tile
+is shown only beside ground within a level of its own (28.3) and this order builds that ground
+first; in the lab's world cold, all of level 0 is shown at 28 s against 21 with `near`, whose
+level 0 would otherwise wait for every ring round it (28.3). `near` measured as above: a first
+picture at 19 seconds, coarse ground to 8 km at 34, full detail about the viewer at 46, all at
+about 107; finest first shows detail 16 seconds sooner and the horizon 55 later.
 
 ### 19.1 The cold start inside Riven: what was found, and a proposal
 
@@ -3351,35 +3354,38 @@ every ring round it: played without a game, the first level 0 tile met after 480
 the ring of the next coarser level that meets them: the first level 0 tile met after 40 and 50 tiles, all of
 level 0 after 260 and 295.
 
-**Measured, 2026-11-29**, on this instance with the tile store off, so both sides arrive cold, against the same
-build with `meet=off` and `order=near`: the log counts sides of drawn tiles beside ground two or more levels
-coarser, or kept and two finer (ledger runs 526 to 529).
+**Measured, 2026-11-29**, on one instance and one build (e104dfc), the rule off (`meet=off`, `order=near`)
+against on, the tile store off so that both arrive cold (ledger runs 531 and 532): the log counts sides of drawn
+tiles beside ground two or more levels coarser, or kept and two finer.
 
 | After the jump | 0.5 s | 2 s | 3 to 4 s | 5 s | 6 s | 7 s | 8 s | 10 s | 12 s | whole |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Rule off, normal look | 0 | 0 | 0 | 26 | 43 | 68 | 74 | 82 | 90 | 0 |
-| Rule on, normal look | 0 | 0 | 0 | 0 | 0 | 1 | 6 | 6 | 0 | 0 |
-| Rule off, edges view | 0 | 0 | 0 | 8 | 29 | 37 | 52 | 62 | 68 | 0 |
-| Rule on, edges view | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 8 | 0 | 0 |
+| Rule off | 0 | 0 | 0 | 25 | 39 | 64 | 70 | 80 | 86 | 0 |
+| Rule on | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 10 | 1 | 0 |
+| Every default, the store on (run 534) | 0 | 0 | 0 to 1 | 10 | 8 | 4 | 2 | 0 | 8 | 0 |
 
-- **What is left** at 7 to 10 s is of tiles nothing else could stand in for (4 of 4 and 7 of 8 sides in the edges
-  view): such a tile is shown rather than leave its place empty. No wall shows in the normal look's frames at any
-  delay. The edges view (`quadrature.distant.debug=edges`) colors every face on a tile's outer side; its pixels
-  count real steps at tiles' edges as well, 1,509 to 1,825 in the settled view, and, from 0.5 to 3 s, 4,711 to
-  19,244 of kept level 3 faces that the near join reveals while near terrain arrives, the same with the rule off and
-  on, so they are not walls of arriving tiles.
-- **Holes.** Pixels sky-like at a delay and not in the place's whole frame are the same with the rule off and on to
-  3 s and at 4 and 5 s (6,260, the near join on the hill to the right, where near terrain arrives), then 1,436 to 148
-  with the rule on against 660 to 24 off from 7 to 12 s, on the same hill's near terrain as it meshes; the frames
-  show no hole in distant ground at any delay.
-- **Cost.** After the jump the first level 0 tile is shown at 6.6 to 7.1 s against 4.5 s, all 144 at 16.7 to 17.5 s
-  against 12.5 to 13.7 s, the place whole at 29.4 to 30.7 s against 28.6 to 31.4. Cold, the first level 0 tile at
-  11.7 to 12.6 s against 11.6 to 12.1, all of level 0 at 27.8 to 28.3 s against 20.3 to 21.2, everything stored at
-  134 to 137 s against 130 to 134. Distant terrain's own timer over the jump's summaries: GPU 2.505 ms mean and 4.377 most against 2.474 and
-  4.476; the client thread 1.215 ms mean and 1.742 most against 1.206 and 1.555.
-- **Nothing else changed:** the forest tour against main (dee726b): 6 of 8 views within `near`, two over at 0.27%
-  and 0.13%, their pixels in near terrain's farthest rows (snow cover and shore water), not distant ground (run 530,
-  not repeated).
+- **What is left** is of tiles nothing else could stand in for (8 of the 10 sides at 10 s; every one with every
+  default): such a tile is shown rather than leave its place empty. No wall shows in the normal look's frames at any
+  delay. Earlier builds of the rule read the same in the edges view (`quadrature.distant.debug=edges`, which colors
+  every face on a tile's outer side; runs 526 to 529): its pixels also count real steps at tiles' edges, 1,509 to
+  1,825 in the settled view, and, from 0.5 to 3 s, 4,711 to 19,244 of kept level 3 faces that the near join reveals
+  while near terrain arrives, the same with the rule off and on, so not walls of arriving tiles.
+- **Holes.** Pixels sky-like at a delay and not in the place's settled frame read the same with the rule off and on
+  to 4 s; at 4 and 5 s 5,877 to 6,260 in both, on the hill to the right where near terrain arrives, a finding that
+  predates the rule, its cause not shown; from 6 to 12 s 2,418 to 97 with the rule on against 2,677 to 24 off, on the
+  same hill's near terrain as it meshes (the masks at 7 and 10 s lie there). No hole shows in distant ground.
+- **Cost.** After the jump the first level 0 tile is shown at 7.1 s against 4.8, all 144 at 17.5 s against 12.7, the
+  place whole at 30.9 s against 28.6 to 31.4 in the runs before. Cold, all of level 0 at 27.8 to 28.6 s against 20.3
+  to 21.2 and everything stored at 132 to 137 s against 130 to 134. The order builds every level's fill tiles where
+  finer ones do not yet draw: 1,009 tiles sampled cold against 929. After the jump at most 1,267 tiles resident and
+  424 kept against 1,289 and 400, 77 against 79 MiB of 2 arena pages. The frame tail over the 30 s after the jump
+  (`quadrature.distant.frameTail`): the 95th percentile 9.1 ms at the median second on both, 26.0 against 23.7 at
+  most, 18 against 17 frames at or over 25 ms, the worst 243.7 against 191.8 ms, in the jump's own second on both;
+  the frames over 25 ms are one a second on both, the captures'.
+- **Nothing else changed in distant ground:** the forest tour against main (dee726b) and against the rule's first
+  build: views within `near` but 01 (0.12 to 0.27%), 02 (2.9%, in this run only) and 08 (0.07 to 0.13%), every
+  differing pixel on near terrain, snow cover, plants and shore water, which the world kept between sessions changes;
+  distant ground is the same (runs 530 and 533).
 
 ### 28.4 Motion and a tile arriving in view
 
@@ -3479,8 +3485,9 @@ Changed in Quadrature by these runs, each with tests where its rule is in `core`
 
 Open:
 
-- After a far jump, up to 8 sides of tiles nothing else could stand in for stand beside ground two levels apart
-  for a few seconds (28.3).
+- After a far jump, up to 10 sides, nearly all of tiles nothing else could stand in for, stand beside ground two
+  levels apart for a few seconds; and sky-like pixels on the near join's hill at 4 and 5 s, with the rule off and on
+  (28.3).
 - A capture in a world with no preview cannot wait on distant terrain (28.2); it asks the cube source to say that no
   preview will come.
 - The flight's frames are 4 ticks apart and do not resolve a tile's fade over 24 frames.
