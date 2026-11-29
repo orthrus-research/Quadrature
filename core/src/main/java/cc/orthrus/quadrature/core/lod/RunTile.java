@@ -166,32 +166,6 @@ public final class RunTile {
         return removed;
     }
 
-    /** Makes this a copy of a finished tile of the same height. Allocates only when it grows. */
-    public void copyFrom(RunTile other) {
-        other.requireFinished();
-        if (other.floorY != floorY || other.ceilingY != ceilingY) {
-            throw new IllegalArgumentException("A tile is copied into one of the same height");
-        }
-        level = other.level;
-        originX = other.originX;
-        originZ = other.originZ;
-        int count = other.runs;
-        if (top.length < count) {
-            top = new int[count];
-            material = new int[count];
-            kind = new byte[count];
-        }
-        System.arraycopy(other.start, 0, start, 0, COLUMNS + 1);
-        System.arraycopy(other.top, 0, top, 0, count);
-        System.arraycopy(other.material, 0, material, 0, count);
-        System.arraycopy(other.kind, 0, kind, 0, count);
-        System.arraycopy(other.tint, 0, tint, 0, COLUMNS);
-        runs = count;
-        column = COLUMNS - 1;
-        cursorY = ceilingY;
-        finished = true;
-    }
-
     /** The index of column (x, z), each from -1 to 64. */
     public static int column(int x, int z) {
         return (z + 1) * SIDE + x + 1;

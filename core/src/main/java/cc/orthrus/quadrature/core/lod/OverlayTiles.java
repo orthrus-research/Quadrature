@@ -18,7 +18,8 @@ import java.util.function.LongPredicate;
  * no longer wanted, or older than the one held, is dropped. A tile drawn with an older patch than the one held is
  * stale, and is merged and meshed again.
  *
- * <p>Versions here are the overlay's own, per tile; they are kept apart from {@link TileSchedule}'s states.
+ * <p>The version a tile's builds are made for is the schedule's ({@link TileSchedule#changed}); this keeps what the
+ * overlay knows beside it: the index's, the patch's and the one the stored tile holds.
  *
  * <p>Not safe for use from more than one thread.
  *

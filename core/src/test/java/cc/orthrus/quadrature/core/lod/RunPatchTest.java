@@ -108,20 +108,6 @@ class RunPatchTest {
     }
 
     @Test
-    void aCopyIsTheTile() {
-        RunTile tile = Tiles.fill(Tiles.terrain(9));
-        RunTile copy = new RunTile(Tiles.FLOOR, Tiles.CEILING);
-        copy.copyFrom(tile);
-        assertEquals(tile.runs(), copy.runs());
-        for (int z = -1; z <= RunTile.CELLS; z += 7) {
-            for (int x = -1; x <= RunTile.CELLS; x += 5) {
-                assertArrayEquals(blocks(tile, x, z), blocks(copy, x, z));
-            }
-        }
-        assertThrows(IllegalArgumentException.class, () -> new RunTile(0, 16).copyFrom(tile));
-    }
-
-    @Test
     void aSpanMustBeFilledAndSpansRiseWithoutOverlap() {
         RunPatch patch = new RunPatch();
         patch.reset(1, 1);

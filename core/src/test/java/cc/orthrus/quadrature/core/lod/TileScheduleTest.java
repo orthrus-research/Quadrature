@@ -25,7 +25,7 @@ class TileScheduleTest {
     }
 
     private static void finish(TileSchedule schedule, long key) {
-        assertTrue(schedule.built(key, schedule.generation()));
+        assertTrue(schedule.built(key, schedule.ticket(key)));
         schedule.placed(key);
     }
 
@@ -73,12 +73,13 @@ class TileScheduleTest {
         TileSchedule schedule = new TileSchedule();
         schedule.want(rings);
         long building = schedule.next(8);
+        long ticket = schedule.ticket(building);
         assertTrue(schedule.wanted(building));
         // The camera goes far away: nothing of the first selection is wanted.
         rings.select(1_000_000, 1_000_000);
         schedule.want(rings);
         assertFalse(schedule.wanted(building));
-        assertFalse(schedule.built(building, schedule.generation()));
+        assertFalse(schedule.built(building, ticket));
         assertEquals(0, schedule.building());
         // Only tiles of the new selection are handed out.
         Set<Long> selection = new HashSet<>();
@@ -157,13 +158,13 @@ class TileScheduleTest {
         TileSchedule schedule = new TileSchedule();
         schedule.want(rings);
         long first = schedule.next(1);
-        schedule.failed(first, schedule.generation(), false);
+        schedule.failed(first, schedule.ticket(first), false);
         long second = schedule.next(1);
         assertTrue(second != first);
-        schedule.failed(second, schedule.generation(), true);
+        schedule.failed(second, schedule.ticket(second), true);
         assertEquals(second, schedule.next(1));
         // A result for a tile that already failed is refused.
-        assertFalse(schedule.built(first, schedule.generation()));
+        assertFalse(schedule.built(first, schedule.ticket(first)));
         // Leaving and returning queues the failed tile again.
         rings.select(1_000_000, 0);
         schedule.want(rings);
@@ -182,12 +183,12 @@ class TileScheduleTest {
         long stored = schedule.next(8);
         finish(schedule, stored);
         long onItsWay = schedule.next(8);
-        long generation = schedule.generation();
+        long ticket = schedule.ticket(onItsWay);
         schedule.reset();
         assertEquals(List.of(stored), schedule.takeReleased());
         schedule.takeReleased().clear();
-        assertFalse(schedule.built(onItsWay, generation));
-        schedule.failed(onItsWay, generation, true);
+        assertFalse(schedule.built(onItsWay, ticket));
+        schedule.failed(onItsWay, ticket, true);
         assertEquals(0, schedule.building());
         assertFalse(schedule.drawn(stored));
         assertEquals(-1, schedule.next(8));
@@ -210,8 +211,8 @@ class TileScheduleTest {
         long failed = schedule.next(8);
         assertEquals(all, schedule.waiting());
         finish(schedule, stored);
-        assertTrue(schedule.built(built, schedule.generation()));
-        schedule.failed(failed, schedule.generation(), false);
+        assertTrue(schedule.built(built, schedule.ticket(built)));
+        schedule.failed(failed, schedule.ticket(failed), false);
         assertEquals(all - 2, schedule.waiting());
         schedule.placed(built);
         assertEquals(all - 3, schedule.waiting());

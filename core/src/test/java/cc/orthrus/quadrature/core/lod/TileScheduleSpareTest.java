@@ -40,7 +40,7 @@ class TileScheduleSpareTest {
         assertEquals(128, count[0]);
         assertEquals(0, count[1]);
         for (long tile : built) {
-            assertTrue(schedule.built(tile, schedule.generation()));
+            assertTrue(schedule.built(tile, schedule.ticket(tile)));
             schedule.placed(tile);
         }
         schedule.count(1, count);
@@ -52,7 +52,7 @@ class TileScheduleSpareTest {
         schedule.want(moved);
         assertTrue(schedule.leaving() > 0);
         while ((key = schedule.next(1000, moved::filling)) != -1) {
-            assertTrue(schedule.built(key, schedule.generation()));
+            assertTrue(schedule.built(key, schedule.ticket(key)));
             schedule.placed(key);
         }
         assertFalse(schedule.takeReleased().isEmpty());
@@ -68,7 +68,7 @@ class TileScheduleSpareTest {
         long fill = schedule.next(1);
         assertTrue(rings.filling(fill), "the level's fill tiles come first");
         assertThrows(IllegalStateException.class, () -> schedule.retire(fill));
-        assertTrue(schedule.built(fill, schedule.generation()));
+        assertTrue(schedule.built(fill, schedule.ticket(fill)));
         schedule.placed(fill);
         assertTrue(schedule.drawn(fill));
         schedule.retire(fill);

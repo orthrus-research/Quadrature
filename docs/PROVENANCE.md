@@ -1155,21 +1155,40 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 - Added: 2026-11-25
 
 ### The overlay of edits laid over distant tiles
-- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunPatch.java`, `RunTile.copyFrom`,
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunPatch.java`,
   `core/src/main/java/cc/orthrus/quadrature/core/lod/OverlayTiles.java`,
-  `src/main/java/cc/orthrus/quadrature/distant/DistantWorkers.java` (a patch laid over the sampled or kept tile),
-  `src/main/java/cc/orthrus/quadrature/distant/Distant.java` (`overlayFrame`, `replace`)
+  `src/main/java/cc/orthrus/quadrature/distant/DistantWorkers.java` (a patch laid over the kept runs or the sampled
+  tile), `src/main/java/cc/orthrus/quadrature/distant/Distant.java` (`overlayFrame`, `overlayShown`)
 - Source: original (DISTANT 22 and 25). The patches come from Cubature's far-view stream through its public
   `api.farview` (its docs/CHANGE-BUS.md, milestone 3), whose reduction applies the exposure rule of Quadrature's own
   `RunMesher` on the server and whose footprint rule picks, in each cell, the written column nearest the cell's
   middle.
-- Taken: spans of a cube's height replacing a column's runs, the preview standing above and below; the merged tile
-  kept so that a later patch, which holds every span an earlier one did, is laid over it without sampling; versions
-  per tile kept apart from the schedule; requests nearest the camera first, within a budget a second and at once,
-  asked again when lost and given up after three; a stored tile meshed again in place without fading in.
+- Taken: spans of a cube's height replacing a column's runs, the preview standing above and below; a later patch,
+  which holds every span an earlier one did, laid over the kept runs without sampling; the schedule's version of a
+  stored tile moved only once its patch is held, and a file written for an overlay version only with that version's
+  edits; requests nearest the camera first, within a budget a second and at once, asked again when lost and given up
+  after three.
 - Not taken: whole cubes or block columns sent to the client (the server sends runs only); an exposure pass on the
   client; a tile's apron followed by its own version. No code from another renderer, and none of a level-of-detail
   mod's server feed.
+- Added: 2026-11-28
+
+### Distant tiles kept on disk, versioned per tile
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/TileSchedule.java` (tickets, versions, `rebuild`),
+  `TileRuns.java`, `TileFile.java`, `TileStore.java`, `TileKey.java` (`containing`),
+  `src/main/java/cc/orthrus/quadrature/distant/DistantStore.java`, `DistantWorkers.java`, `Distant.java`
+  (`checkStore`)
+- Source: original, from DISTANT 22.5 and 24. Facts used: the JDK's `java.util.zip` (`Deflater`, `Inflater`,
+  `CRC32`) and `java.nio.file` (a move that replaces a file) as their documentation describes them; Cubature's
+  preview interface and offer (`ClientPreviewOffer`), read for what they expose. Caching terrain tiles on disk is old
+  and common practice (for example US 6,111,583, filed 1997 and expired, a memory cache in front of a disk cache);
+  a search found no patent on checking a kept tile against a freshly generated one.
+- Taken: a file a tile, written beside its place and moved over it; a checksum over the compressed body; the least
+  recently used files deleted down to a fraction of a budget. The run's packing, the names in place of a session's
+  numbers, the preview version hashed from what the client knows with a salt a folder, the check of the store by
+  sampling one stored tile again, and the schedule's tickets and versions with a stored tile drawn while it is built
+  again are Quadrature's.
+- Not taken: a database or region files of many tiles; the mesh on disk. No code from another renderer.
 - Added: 2026-11-28
 
 ## Design sources

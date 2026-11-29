@@ -72,6 +72,11 @@ final class DistantMaterials {
         return table.index(state);
     }
 
+    /** The block a material index stands for, or null for 0 and for an index not handed out. Any thread. */
+    IBlockState state(int index) {
+        return index > 0 && index < table.size() ? table.key(index) : null;
+    }
+
     /** What the mesher makes of this block. Any thread. */
     static byte kind(IBlockState state) {
         Material material = state.getMaterial();

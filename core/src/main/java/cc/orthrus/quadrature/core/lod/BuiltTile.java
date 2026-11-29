@@ -10,6 +10,9 @@ import java.nio.ByteOrder;
  *
  * <p>The tints are kept to a byte each, which is what a biome's number needs; four lie in a 32-bit
  * word, the first in its low byte.
+ *
+ * <p>Beside the mesh it carries the tile's runs, kept with the stored tile ({@link TileRuns}), and
+ * whether they were read from the tile store rather than sampled.
  */
 public final class BuiltTile {
 
@@ -20,23 +23,36 @@ public final class BuiltTile {
     private final int[] groupOffset = new int[TileMesh.GROUPS];
     private final int[] groupCount = new int[TileMesh.GROUPS];
     private long key;
-    private long generation;
+    private long ticket;
+    private TileRuns runs;
+    private boolean fromStore;
     private int faces;
     private int minimumY;
     private int maximumY;
     private long sampleNanos;
     private long meshNanos;
     private long overlayVersion;
-    private boolean replaces;
 
-    /** Takes a mesh's faces and tints, replacing what this held. */
-    public void set(long key, long generation, TileMesh mesh, long sampleNanos, long meshNanos) {
+    /** Takes a mesh's faces and tints, replacing what this held, with no runs. */
+    public void set(long key, long ticket, TileMesh mesh, long sampleNanos, long meshNanos) {
+        set(key, ticket, mesh, sampleNanos, meshNanos, null, false);
+    }
+
+    /**
+     * Takes a mesh's faces and tints and the runs it was meshed from, replacing what this held.
+     *
+     * @param ticket    the schedule's ticket of the build ({@link TileSchedule#ticket})
+     * @param fromStore whether the runs were read from the tile store
+     */
+    public void set(long key, long ticket, TileMesh mesh, long sampleNanos, long meshNanos, TileRuns runs,
+        boolean fromStore) {
         this.key = key;
-        this.generation = generation;
+        this.ticket = ticket;
+        this.runs = runs;
+        this.fromStore = fromStore;
         this.sampleNanos = sampleNanos;
         this.meshNanos = meshNanos;
         overlayVersion = 0;
-        replaces = false;
         faces = mesh.faces();
         minimumY = mesh.minimumY();
         maximumY = mesh.maximumY();
@@ -58,29 +74,32 @@ public final class BuiltTile {
         }
     }
 
-    /**
-     * Which patch of the overlay of edits the mesh holds, 0 for none, and whether it is the tile meshed again for a
-     * patch, to take the place of the one stored. Set after {@link #set}, which clears both.
-     */
-    public void overlay(long version, boolean replacing) {
+    /** Which patch of the overlay of edits the mesh holds, 0 for none. Set after {@link #set}, which clears it. */
+    public void overlay(long version) {
         overlayVersion = version;
-        replaces = replacing;
     }
 
     public long overlayVersion() {
         return overlayVersion;
     }
 
-    public boolean replaces() {
-        return replaces;
-    }
-
     public long key() {
         return key;
     }
 
-    public long generation() {
-        return generation;
+    /** The schedule's ticket of the build that made it. */
+    public long ticket() {
+        return ticket;
+    }
+
+    /** The runs it was meshed from, or null. */
+    public TileRuns runs() {
+        return runs;
+    }
+
+    /** Whether its runs were read from the tile store rather than sampled. */
+    public boolean fromStore() {
+        return fromStore;
     }
 
     /** The faces and tints, from position 0 to the limit. */
