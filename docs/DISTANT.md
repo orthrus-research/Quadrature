@@ -3190,8 +3190,8 @@ launches, `-Dquadrature.tierBench.firstLaunch=true` and no distant setting on th
 woodland place (Workbench ledger runs 503, 504 and 506):
 
 1. Nothing stored. Startup said so and applied nothing; the benchmark ran at the first still view (its repeats within
-   0.8 to 4.2%, a score of 0.961), chose speed MEDIUM and memory MAX at 1280 by 720 (HIGH's fit 0.97: the light's
-   depth was off, so the light's box was not measured), stored version 7 and logged what the tiers set from the next
+   0.8 to 4.2%, a score of 0.961), chose speed MEDIUM and memory MAX at 1280 by 720 (HIGH's fit 0.97 at this place, with the light's
+   depth off and its box not measured; the unit test's run, another place at radius 16, takes HIGH), stored version 7 and logged what the tiers set from the next
    launch: `quadrature.distant.reach=384` and `quadrature.distant.occludedTops=1` beside the other groups'. Distant
    terrain ran on its own settings, every level's tops occluded.
 2. The stored file replaced by a version 6 result under version 6's key, its speed tier LOW. Startup: "the stored
@@ -3202,7 +3202,9 @@ woodland place (Workbench ledger runs 503, 504 and 506):
    `quadrature.distant.occludedTops=1` and `quadrature.shadow.near=false` before the game's classes loaded, and kept
    nothing given on the command line; distant terrain's report named level 0's tops alone as occluded, and its settled
    windows drew 1,250,500 faces, N4's at the same place, against 1,293,653 in the second launch with every level's
-   tops; the benchmark did not run again but took the stored tiers.
+   tops; the benchmark did not run again but took the stored tiers. MEDIUM's reach, 384, is also distant terrain's
+   own default, so at this tier the tops alone tell the tier's settings from the defaults in the picture; the reach
+   reaches distant terrain by the same property path.
 
 ### 29.5 Open
 

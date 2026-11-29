@@ -323,8 +323,8 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   carry occlusion on LOW and MEDIUM, every level's on HIGH and MAX; level 0's images, the crossfade, fill tiles,
   arrival and the client thread's budgets are the same on every tier. Benchmark version 7 prices each tier at the faces
   its settings draw and counts distant terrain's arena pages; a result of another version is not applied at startup.
-  On the first-launch path the benchmark's tiers set `quadrature.distant.reach` and `.occludedTops` at the next launch
-  and distant terrain draws with them (Workbench ledger runs 479 to 481, 483 to 485, 493, 497, 499, 503, 504 and 506). GPU times did not repeat between sessions on
+  On the first-launch path the benchmark's tiers set `quadrature.distant.reach` and `.occludedTops` at the next launch,
+  and distant terrain meshed MEDIUM's tops (its reach, 384, is also the default) (Workbench ledger runs 479 to 481, 483 to 485, 493, 497, 499, 503, 504 and 506). GPU times did not repeat between sessions on
   2026-11-28 and 29, so the line of 2026-11-20 is kept; refitting it on a quiet card is open.
 
 ## Capability and tier work

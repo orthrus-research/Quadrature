@@ -1578,9 +1578,9 @@ figures are taken as the top state's, as the other items' settled runs are.
   HIGH's and MAX's costs are item 4's own timings of their batches.
 
 **What this card scores.** 0.96 at the median against its own calibration (0.85 to 1.14 over
-128 runs), so it takes HIGH at 1280 by 720, 1920 by 1080 and 2560 by 1440 and MEDIUM at 3840 by
-2160, on the boundary with LOW (above); DLSS has room above HIGH at 1920 by 1080 and not at 2560
-by 1440. Its memory admits MAX at every output.
+128 runs), so on the run the unit test holds it takes HIGH at 1280 by 720, MEDIUM at 1920 by 1080
+and 2560 by 1440 and LOW at 3840 by 2160, distant terrain counted with each tier's quality (above).
+Its memory admits MAX at every output.
 
 **Against the four clusters.** Published game comparisons put the RTX 3060 within about 9%
 of the RTX 2060 Super (research R1, 1.10), so the clusters' bounds stand at about the same
