@@ -2993,7 +2993,8 @@ and workload with it off, on the RTX 3060 in Workbench sessions, 2026-11-28 and 
   of the flight and 836 of 912 by the end of the hold.
 
 **The card was shared and its readings moved.** Desktop programs held the card throughout (`nvidia-smi` lists a
-browser, a chat client, a game launcher and others; it was logged once a minute). Its memory in use before a launch
+browser, a chat client, a game launcher and others in the process list logged once a minute from the 12b2043 uncapped
+runs on; the power state, clocks and memory in use were sampled for every session). Its memory in use before a launch
 fell from 3,968 MiB to 1,614 MiB over the night as programs closed, and with it distant terrain's GPU timer at the
 held view, 1.75 to 1.83 million faces, from 3.50 to 2.30 ms uncapped at the same clock. Two runs of one condition are
 taken to agree when their flight median, flight 99th percentile and held median are within 15% of each other or 0.4
