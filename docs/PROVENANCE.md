@@ -1154,6 +1154,24 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   as measured for near terrain's arena, ARCHITECTURE 6.3). No code from another renderer.
 - Added: 2026-11-25
 
+### Distant tiles kept on disk, versioned per tile
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/TileSchedule.java` (tickets, versions, `rebuild`),
+  `TileRuns.java`, `TileFile.java`, `TileStore.java`, `TileKey.java` (`containing`),
+  `src/main/java/cc/orthrus/quadrature/distant/DistantStore.java`, `DistantWorkers.java`, `Distant.java`
+  (`checkStore`)
+- Source: original, from DISTANT 22.5 and 24. Facts used: the JDK's `java.util.zip` (`Deflater`, `Inflater`,
+  `CRC32`) and `java.nio.file` (a move that replaces a file) as their documentation describes them; Cubature's
+  preview interface and offer (`ClientPreviewOffer`), read for what they expose. Caching terrain tiles on disk is old
+  and common practice (for example US 6,111,583, filed 1997 and expired, a memory cache in front of a disk cache);
+  a search found no patent on checking a kept tile against a freshly generated one.
+- Taken: a file a tile, written beside its place and moved over it; a checksum over the compressed body; the least
+  recently used files deleted down to a fraction of a budget. The run's packing, the names in place of a session's
+  numbers, the preview version hashed from what the client knows with a salt a folder, the check of the store by
+  sampling one stored tile again, and the schedule's tickets and versions with a stored tile drawn while it is built
+  again are Quadrature's.
+- Not taken: a database or region files of many tiles; the mesh on disk. No code from another renderer.
+- Added: 2026-11-28
+
 ## Design sources
 
 Techniques chosen in `docs/ARCHITECTURE.md` but not yet written have their sources listed

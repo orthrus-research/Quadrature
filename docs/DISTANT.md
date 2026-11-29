@@ -2549,6 +2549,124 @@ The two left are the join's first frames. Later single frames of 180 to 320 ms f
 collects the heap and writes the image, in both runs alike. All four views are identical to the run before on every
 pixel.
 
+## 24. Tiles kept on disk
+
+Work order P4-B2, service S4 ([PLAN.md](PLAN.md)). A tile's runs are written to disk once sampled and read back at a
+later join, so the first picture after a join comes from disk while the preview is still cold (section 19: 19 to 22
+seconds to the first sampled tile, about 107 to all of them).
+
+### 24.1 Versions in the schedule
+
+`TileSchedule` has no world generation any more. Each build it hands out has a **ticket**, a number never handed
+out before (`ticket`); a result is accepted only with the ticket of the build the schedule waits for, so a result of
+a cancelled build, or of one made before a `reset`, is refused whatever came since. Each tile key has a **version**,
+0 until `changed(key, version)` moves it forward; a build is made for the version its tile had when it was handed
+out, and a stored tile keeps the version it was built for (`storedVersion`). When the version moves past a stored
+tile's, the tile is built again while it stays stored and drawn, and the new result takes the old one's place; a
+result built for an older version than the tile's is refused and the tile handed out again; a failed tile is tried
+again. A key need not be wanted: its version is kept for when it is. `rebuild(key)` builds a stored tile again for
+the version it has. `reset` forgets tiles and versions. `TileKey.containing(level, x, z)` gives the tile of a level
+that holds a block column, the eight keys an edit invalidates.
+
+This is the interface the overlay of edited terrain (P4-B1, section 22.5) is to use: it passes its index's version
+for a tile key to `changed`, and reads the stored tile's runs to merge its patch into.
+
+### 24.2 Runs kept beside each stored tile
+
+A task keeps the tile it sampled, buried strata joined, as `TileRuns`: a copy that does not change, a run in one int
+(its top above the floor in 12 bits, its kind in 3, its material in 13), each column's first run, and the tints as
+chars. It travels with the mesh (`BuiltTile.runs`) and stays beside the stored tile (`Resident.runs`), so the tile
+can be written to disk, compared, merged and meshed again without sampling (`TileRuns.into` fills a `RunTile` for
+the mesher, and the mesh is the same record for record, `TileRunsTest`). The frame log gives what the kept runs
+take.
+
+### 24.3 The store
+
+- **Where.** Under the game's own folder, `quadrature-distant/`, never in a save: a folder for each world, named for
+  the save in single player and for the server's address otherwise, and in it one for each dimension. A tile is a
+  file of its own, `L<level>/<x>_<z>.tile` (`TileStore`). `-Dquadrature.distant.store.name` names the world's
+  folder in place of either, for a server whose address changes between sessions of the same world (the lab's
+  server takes a free port each session); `-Dquadrature.distant.store.dir` moves the root;
+  `-Dquadrature.distant.store=off` turns the store off.
+- **The file** (`TileFile`). A header (a mark, the format, the tile's key, the preview's version, the overlay's
+  version, the body's lengths and the CRC-32 of the compressed body) and a deflated body: the tile's level, origin,
+  floor and ceiling, the names of the materials and tints its runs use, each column's count of runs, the runs, and
+  each column's tint. Materials are written as their block states' names and tints as their biomes' names, so a file
+  is read in any session and each name takes that session's number; a name the session does not know makes the file
+  unusable. The mesh is not kept: meshing a tile's runs again costs milliseconds and its records hold a session's
+  material numbers.
+- **When.** A task that is to build a tile first reads its file, if one holds it for the present preview version and
+  the overlay version the schedule gives the tile; otherwise it samples the preview, hands the tile over, and then
+  writes the file. Both happen on Cubature's client preview pool, in the schedule's order, never on the client
+  thread; the client thread opens a world's store from what the game holds in memory and touches no file. A file is
+  written whole beside its place and moved there, so it is the old file, the new one or none.
+- **Robust.** A file that is cut short, fails its checksum, does not inflate or does not add up to a tile is deleted
+  and its tile sampled; so is one for other versions or naming what the session does not know. A test flips every
+  bit of a file's body and the header's bytes one at a time and reads noise: nothing else escapes (`TileFileTest`).
+- **Bounded.** The root, every world's folder together, holds at most `-Dquadrature.distant.store.mib` (2,048 by
+  default). A write that takes it over deletes the files used longest ago, in any world, until it holds nine tenths;
+  reading a file counts as using it (`TileStoreTest`).
+
+### 24.4 What the preview's version is
+
+Cubature's preview interface says nothing of what fixes its output. The offer a server makes at a join carries the
+generator's own identity of the preview, a hash of everything the preview depends on (`ClientPreviewOffer.identity`),
+but Cubature hands it to the factory and keeps it from the cube source; in single player the preview is the server's
+generator, with no offer at all. So the version is a hash of what the client knows: the format, the world type, the
+dimension, the tile's heights, the seed and generator options where the client has them (single player only: a
+server sends its clients neither), every mod loaded and its version, and the world folder's salt, a random number
+kept in the folder. On a server the hash cannot see a world made again with another seed under the same address, nor
+a generator changed under the same version. Hence the check:
+
+**The store checked against the preview.** The first finest tile read from disk in a world is built again by
+sampling (`TileSchedule.rebuild`) while the copy from disk is drawn, and the two are compared column by column
+(`TileRuns.columnsDiffering`). Equal, the store agrees for the rest of the session. Different, a new salt is written,
+which makes every file of the world stale at once, and every tile is let go and built again from the preview. The
+tile the check samples is level 0 beside the viewer, which a cold join samples early anyway.
+
+**Asked of Cubature:** the preview's identity through the cube source (the offer's identity on a server; on a
+single-player client the generator's), with which the version would be exact and the check's sample unneeded; and
+work on its client preview pool before the preview is built, which would let a join read its tiles while a server's
+client still builds the preview (24.6).
+
+### 24.5 The log
+
+At a join two lines say when the first picture was drawn and when every tile the selection wants was stored, from
+the world's first frame and from its preview's arrival, and how many tiles came from disk; the check's outcome is
+logged. With `-Dquadrature.frameLog=true` the summary adds tiles read and sampled with each one's time, the kept
+runs' memory, and the store's reads, absences, stale and unreadable files, writes, bytes on disk and evictions.
+
+### 24.6 Measured, 2026-11-28
+
+Two sessions of the arrival tour on one instance and world (seed 2485331, scale 4, 1280 by 720, the targets made and
+the shaded path on, textures still, the frame tail logged), on 4bf54ba, each on a fresh copy of the instance with the
+store's folder named for the world: first with the folder empty, then with it as the first session left it. Workbench
+ledger runs 472 and 473, finding `tile-store-first-picture`.
+
+| From the preview's arrival | Cold start | Warm store |
+|---|---|---|
+| The first distant picture | 2.5 s | 0.05 s |
+| Every wanted tile stored (912) | 107.1 s | 4.7 s |
+| The first view settled | 108 s | 16 s |
+| Tiles sampled, read from disk by then | 928, 0 | 22, 943 |
+| After the far jump, every wanted tile stored | about 30 s | about 5 s |
+
+- **The picture.** The four settled views of the warm session are identical to the cold session's on every pixel
+  (`frames.compare`, profile exact). The check sampled the level 0 tile beside the viewer again and found it equal to
+  its copy on disk, a second after the first picture and before the last tile was stored.
+- **What a join waits for still.** The preview on the lab's server is built by the client after the join: 2.9 and 3.2
+  seconds from the world's first frame in the two sessions. Tiles are read on Cubature's preview pool, which takes
+  work only once the preview exists, so the first picture came 3.3 seconds after the world's first frame where it
+  could come with it (24.4).
+- **Frames on arrival.** From the preview's arrival to the last tile stored, no one-second window of the frame tail
+  held more than one frame at or over 25 ms in either session: the worst was 34.6 ms cold and 46.0 ms warm, the
+  highest 95th percentile 9.8 and 10.9 ms. After the far jump the warm session stored its tiles in five seconds and
+  had windows of 4 and 6 such frames (worst 37.5 ms) where the cold session, storing them over thirty, had 3 and 1
+  (worst 30.2 ms); the capture's own frame, 250 to 311 ms, falls in both.
+- **Cost.** Writing a tile took 1.95 ms on a pool thread and reading one 1.09 ms, meshing 1 ms either way. The 1,444
+  tiles of the cold session took 12.6 MiB on disk, about 9 KiB a tile. The kept runs took 78.4 MiB of heap beside 912
+  stored tiles.
+
 ## 26. Far shadows from distant tiles: the data form
 
 Work order P4-R2 ([PLAN.md](PLAN.md)), under D30 and D31. Near shadows come from the light's depth and the rays
