@@ -3241,7 +3241,7 @@ the server again some seconds after it closed the connection, so a kick at a vie
 one client; `quadrature.test.flight` flies the player straight ahead on a chat order a view sends, one step a
 client tick, and saves the screen every few ticks; `quadrature.test.screenShots` saves the whole screen, the hand
 and the interface included, at delays after each jump, where a tour's own capture comes before the hand. The tours
-are `distant-trip`, `distant-kept`, `distant-robust`, `distant-flight` and `distant-short` (seed 8675309):
+are `tools/tours/distant-trip-8675309.json`, `-kept-`, `-robust-`, `-flight-` and `-short-`:
 the trip and the kept tour from one place over woodland and snow at 180 and 200 blocks; the robust tour over the
 sea, the same land, two caves, a flight of 320 blocks south at 16 blocks a second from 200 blocks up, and the hand
 on a headland. Results are Workbench's ledger runs named below.
