@@ -247,7 +247,7 @@ reopened.
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Spikes cut (P4-B4); the added cost not measured |
 | S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Not measured |
-| S10 | Reach and quality settings tied to the tier benchmark | Reach only |
+| S10 | Reach and quality settings tied to the tier benchmark | Reach and quality (P4-B5, DISTANT 29) |
 | S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Not run |
 
 **Lighting (D30, D31).** What gameplay or the server reads is Cubature's; Quadrature produces every shadow and ray

@@ -145,9 +145,9 @@ five warm passes with the write into a native buffer, while seven other threads 
 
 ## 6. Open
 
-- **Occlusion on tops.** It costs 6 to 26% more faces. The alternatives are to leave it off
-  tops at coarse levels, where a cell is wider than the effect, or to compute it in the
-  fragment stage from the tile's heights. To be decided against frames.
+- **Occlusion on tops.** It costs 6 to 26% more faces. The tiers set it (section 29): level 0's
+  tops always carry it, coarser levels' on HIGH and MAX only. Computing it in the fragment stage
+  from the tile's heights would keep it at no faces.
 - **A side face's light and occlusion** are taken at its ends; a tall face under a canopy
   is lit as its top is. Splitting a face where light changes would cost faces.
 - **The record's bits** are as the design proposed; the sprite texture array and the
@@ -2963,3 +2963,105 @@ Patents page with its claims as text; statuses are that page's on that day.
 
 No PROVENANCE record is added: nothing is built. The walk's record, citing Amanatides and Woo and the height-field
 sources above, is added with its code in Phase 5.
+
+## 29. Settings and tiers
+
+Work order P4-B5, service S10. The tier benchmark (ARCHITECTURE 12.1.1) sets distant terrain's reach and its quality
+from the tier it chooses for the group, as it sets every other built group's settings, on the first-launch path. The
+group holds memory, so it takes the lower of the speed and memory tiers (D22).
+
+### 29.1 What a tier sets
+
+| Tier | Ring 0's reach, blocks | The view it gives | Tops meshed with occlusion | Faces drawn, the two forest places | Arena held |
+|---|---|---|---|---|---|
+| LOW | 256 | 16.4 km | Level 0 | 0.92 and 1.38 million | 1 page, 64 MiB (28 MiB used) |
+| MEDIUM | 384 | 24.6 km | Level 0 | 1.25 and 2.37 million | 2 pages, 128 MiB (53 MiB used) |
+| HIGH | 512 | 32.8 km | Every level | 1.86 and 3.78 million | 3 pages, 192 MiB (89 MiB used) |
+| MAX | 768 | 49.2 km | Every level | 2.19 and 6.41 million | 4 pages, 256 MiB (160 MiB used) |
+
+- **The reach** is `quadrature.distant.reach`, as before. **The tops** are `quadrature.distant.occludedTops`, the
+  number of levels from level 0 whose top faces carry occlusion (1 on LOW and MEDIUM, 7 on HIGH and MAX). A coarser
+  level's tops then carry none and join along both axes (`RunMesher.topOcclusion`), which takes faces off where a cell
+  is wider than the effect (section 6). Side faces keep their occlusion on every tier. Level 0, which meets near
+  terrain, keeps it on every tier.
+- **The same on every tier**, and why:
+  - *Level 0's images near the join.* Timed by alternate frames within one session (`quadrature.distant.detail=alternate`,
+    about 15,500 frames of each kind a place), they cost 0.01 to 0.02 ms: 6.180 against 6.194 ms at the woodland and
+    7.425 against 7.415 ms at the highland. Nothing is saved by leaving them off.
+  - *The crossfade, fill tiles and arrival* (sections 14, 18 and 19). They are S5, no popping, hole or wall, which
+    every tier keeps.
+  - *Water* (section 21). Its own timer reads 0.01 to 0.06 ms a frame, into the water set, inside the line's error.
+  - *The budgets on the client thread*: new materials a frame (`materialsAFrame`, 32, section 23), storing at most
+    1 ms a frame, and the build threads, which are Cubature's preview pool. They bound CPU time on the client thread or
+    on the pool, which the benchmark does not measure; a slower GPU gains nothing from smaller ones.
+- The settings come from `core.tier.TierSettings`; the player's tier for the group is `quadrature.tier.distantTerrain`
+  or an `override distantTerrain` line, and a stored `override distantReach` line, the group's key while it set the
+  reach alone, still names it.
+
+### 29.2 Measured, 2026-11-28 and 29
+
+The branch at 1949138 (main 12b2043 merged; sessions N1 to N5) and, for the images, at 2f3b0e5 (session A): the
+32 km world (seed 2485331, scale four), own terrain, reversed depth, 1280 by 720, view distance 12, each session
+`--measure` on a fresh copy of one instance, two forest places held about four minutes each (a woodland and a
+highland, 14 views each, the views 9 blocks apart in height), with `-Dquadrature.tierBench=once` so that each session
+also measured the card. Figures are medians of 52 or 53 report windows a place, taken with every wanted tile stored and
+none building, and with the benchmark's own run left out.
+
+| Session | Reach, tops occluded | Faces, woodland and highland | Arena used, MiB | Workbench ledger run |
+|---|---|---|---|---|
+| N3 | 256, level 0 | 920,023 and 1,383,762 | 27.6 and 27.8 | 493 |
+| N4 | 384, level 0 | 1,250,500 and 2,372,010 | 46.2 and 53.3 | 497 |
+| N2 | 512, level 0 | 1,814,445 and 3,319,774 | 72.9 and 81.0 | 481 |
+| N1 | 512, every level | 1,856,519 and 3,782,074 | 76.2 and 88.7 | 480 |
+| N5 | 768, every level | 2,188,473 and 6,412,232 | 128.5 and 159.7 | 499 |
+
+- **The faces repeat.** At the same settings the sessions on the earlier base (A to D, Workbench ledger runs 479,
+  483, 484 and 485) drew the same faces as N1 to N4 at the woodland, to the face, and within 0.05% at the highland; N1 drew 1.857 and 3.782 million where the run of 2026-11-20 drew 1.871 and 3.764, and
+  N5 2.188 and 6.412 where it drew 2.205 and 6.388. A tier's faces are a property of its settings and the place.
+- **Tops without occlusion past level 0** take 0.04 and 0.46 million faces off at reach 512 (2 and 12%), 4 and 10% at
+  256 and 384 against the 2026-11-20 runs with every level occluded; 3.3 and 7.7 MiB of the arena's use, no page. On
+  the line below that is 0.04 and 0.43 ms. The picture hardly shows it: N2's 28 views against N1's score 61.75 dB, an
+  SSIM of 1.0000, 0.006% of pixels changed (`frames.quality`). No repeat of N1's settings was played, so there is no
+  noise floor beside that figure. HIGH and MAX keep every level's occlusion all the same: their budget is not short of
+  the faces, and the picture is held at its best where it costs nothing a player can see.
+- **What each tier's picture is,** against HIGH's (N1), 28 views: MEDIUM 32.15 dB and SSIM 0.952, LOW 26.29 dB and SSIM
+  0.897 with 8.6% of pixels changed, and MAX 33.34 dB and SSIM 0.967. The differences are the reach's: the shared
+  fog begins at ring 0's reach and ends at the outermost ring, so a shorter reach brings the fog in and hides the
+  farthest ground.
+
+**The times were not repeatable on 2026-11-28 and 29, and the line is kept.** The same build at the same views read distant
+terrain's opaque layers at 6.21 and 7.29 ms in N1 and at 2.97 and 4.74 ms in N2, the next session, with faces equal but
+for the tops; sessions A to D and N1 read the slow figures, N2 to N4 the 2026-11-20 line's (0.00 to 0.15 ms over it at
+the woodland, 0.13 to 0.52 ms at the highland). Within the sessions the benchmark's opaque terrain repeats spread 121 to
+201%, against 0.03 to 0.07% when it was calibrated, and its terrain ratio read 0.95 to 0.97 in most and 0.78 in N2;
+desktop programs held the card beside the game. The slow figures are not distant terrain's: its faces, arena and
+pictures repeat exactly, and the line fitted on 2026-11-20 on a quiet card came within 0.08 ms over and 0.36 ms under
+each held place. So the line stands, 0.973 ms, 0.928 ms a million faces and 0.181 ms a million render pixels, and the
+tiers are priced at their measured faces (Workbench ledger finding `distant-gpu-times-noisy-20261129`). Session
+A's images were timed by alternate frames inside one session, which the noise between sessions does not reach.
+
+### 29.3 What the benchmark counts
+
+Benchmark version 7. Each tier's distant terrain is the line at the faces its own settings draw, the mean of the two
+places: 1.152, 1.811, 2.819 and 4.300 million (version 6 took 1.25, 1.98, 2.82 and 4.30, every level's tops
+occluded). On the reference card at 2560 by 1440 that is 2.34, 3.05, 4.26 and 5.63 ms. The memory each tier holds
+counts the arena's pages, not its use, since the memory tier compares with memory free: 64, 128, 192 and 256 MiB at
+the busier place, with the material images, 3 MiB, 67, 131, 195 and 259 MiB (version 6 took 40, 80, 141 and 250 MiB
+from the size survey). Each tier then holds 334, 711, 1,083 and 1,450 MiB at 2560 by 1440.
+
+On the run the unit test holds, this card takes the tiers it took at version 6: HIGH at 1280 by 720 (6.56 ms of the 7,
+a fit of 1.07), MEDIUM at 1920 by 1080 (1.32) and 2560 by 1440 (6.29 ms, 1.11; 6.42 and 1.09 at version 6), LOW at
+3840 by 2160 (6.48 ms, 1.08), memory MAX at all four. The quality settings take 0.08 to 0.13 ms off MEDIUM's and LOW's
+predicted cost there; their larger gain is memory.
+
+A result stored by version 6 or earlier is measured again when the first screen opens, as any result under another key
+is, and is no longer applied at startup meanwhile: its tiers were priced by another calibration and set other values
+(`StoredTiers.appliesAtStartup`).
+
+### 29.4 Open
+
+- Refit the line, its fixed part and pixels, on a quiet card: the times of 2026-11-28 and 29 could not separate the per-face and
+  per-pixel parts, and a 2560 by 1440 session was not played for the same reason.
+- Occlusion computed in the fragment stage from a tile's heights (section 6) would keep the shading at no faces; with
+  the picture as measured above it is not needed for the tiers.
+- A second card (capability item 8).

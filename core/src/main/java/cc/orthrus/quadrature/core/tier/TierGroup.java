@@ -7,7 +7,7 @@ package cc.orthrus.quadrature.core.tier;
 public enum TierGroup {
     RENDER_SCALE("renderScale", false),
     NEAR_TERRAIN("nearTerrain", true),
-    DISTANT_REACH("distantReach", true),
+    DISTANT_TERRAIN("distantTerrain", true),
     LIGHT_DEPTH("lightDepth", true),
     SHADOW_FILTER("shadowFilter", false),
     AMBIENT_OCCLUSION("ambientOcclusion", false),
@@ -32,8 +32,14 @@ public enum TierGroup {
         return holdsMemory;
     }
 
-    /** A group by its key, or null. */
+    /**
+     * A group by its key, or null. {@code distantReach}, the distant group's key while it set the reach alone, still
+     * names it, so a stored override of it is kept.
+     */
     public static TierGroup byKey(String key) {
+        if ("distantReach".equals(key)) {
+            return DISTANT_TERRAIN;
+        }
         for (TierGroup group : values()) {
             if (group.key.equals(key)) {
                 return group;

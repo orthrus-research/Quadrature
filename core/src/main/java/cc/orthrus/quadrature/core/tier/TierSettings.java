@@ -7,13 +7,19 @@ import java.util.Map;
 /**
  * What each group's tier sets (ARCHITECTURE 12.1), as the system properties the parts built so far read when they
  * start. Only the groups that are built are given: the render scale and the temporal pass, distant terrain's reach and
- * the light's near layer. Near terrain's radius is the game's own render distance and Cubature's vertical distance,
+ * quality, and the light's near layer. Near terrain's radius is the game's own render distance and Cubature's vertical distance,
  * which stay the player's; the other groups are not built.
  */
 public final class TierSettings {
 
     /** Distant terrain's reach, in blocks a ring, by tier (ARCHITECTURE 12.1). */
     static final int[] DISTANT_REACH = {256, 384, 512, 768};
+
+    /**
+     * How many of distant terrain's levels, from level 0, mesh their tops with occlusion, by tier (DISTANT 29): level 0
+     * alone on LOW and MEDIUM, every level on HIGH and MAX.
+     */
+    static final int[] DISTANT_OCCLUDED_TOPS = {1, 1, 7, 7};
 
     /** The stored figure the chosen render scales are kept under, lowest tier first. */
     public static final String SCALES_FIGURE = "render scales";
@@ -39,9 +45,10 @@ public final class TierSettings {
                 properties.put("quadrature.scale", String.format(Locale.ROOT, "%.2f", scale));
             }
         }
-        Tier reach = choice.get(TierGroup.DISTANT_REACH);
-        if (reach != null) {
-            properties.put("quadrature.distant.reach", Integer.toString(DISTANT_REACH[reach.ordinal()]));
+        Tier distant = choice.get(TierGroup.DISTANT_TERRAIN);
+        if (distant != null) {
+            properties.put("quadrature.distant.reach", Integer.toString(DISTANT_REACH[distant.ordinal()]));
+            properties.put("quadrature.distant.occludedTops", Integer.toString(DISTANT_OCCLUDED_TOPS[distant.ordinal()]));
         }
         Tier light = choice.get(TierGroup.LIGHT_DEPTH);
         if (light != null) {

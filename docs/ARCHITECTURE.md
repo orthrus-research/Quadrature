@@ -1384,7 +1384,7 @@ The values below are starting points for the groups that dominate cost, at 1440p
 |---|---|---|---|---|
 | Render scale and scaler | 67%, own TAA and scaler (D23) | 77%, own TAA and scaler | 100%, own TAA | 100%; own temporal upscaling at 4K; DLSS where offered (D21) |
 | Near terrain, horizontal and vertical radius in cubes | 8, 4 | 12, 6 | 16, 8 | 20, 8 |
-| Distant reach in blocks a ring, and the view it gives | 256, 16.4 km | 384, 24.6 km | 512, 32.8 km | 768, 49.2 km |
+| Distant terrain: reach in blocks a ring and the view it gives; the levels whose tops carry occlusion (DISTANT 29) | 256, 16.4 km; level 0 | 384, 24.6 km; level 0 | 512, 32.8 km; every level | 768, 49.2 km; every level |
 | The light's depth | One 2,048² layer | One 4,096² layer | 4,096² near and wide layers | Both, and far shadows by a march through the bricks |
 | Shadow filter | Hardware 2x2 | 3x3 | 5x5 | Soft shadows on the near layer |
 | Ambient occlusion | Vertex | Vertex and half-resolution screen-space | Full resolution | Full resolution with bent normals |
@@ -1421,11 +1421,18 @@ the game's classes load (`asm/TierStartup`, from the loading plugin), since the 
 their settings once, as they start, and the scaler starts with the game's first framebuffer. Each
 group's tier becomes the properties of the groups built so far (`core.tier.TierSettings`): the
 temporal pass on every tier and, below the output, the render scale the selection chose, stored
-with the run; distant terrain's reach, 256, 384, 512 or 768 blocks; and the light's near layer on
-HIGH and MAX. A property given on the command line stands, as does the player's tier for a group.
+with the run; distant terrain's reach, 256, 384, 512 or 768 blocks, and its quality, the levels
+whose tops are meshed with occlusion, level 0 alone on LOW and MEDIUM and every level on HIGH and
+MAX (`quadrature.distant.occludedTops`, DISTANT 29); and the light's near layer on HIGH and MAX.
+The rest of distant terrain is the same on every tier: level 0's images, the crossfade, fill tiles
+and arrival, which no tier gives up, and its budgets on the client thread, which the benchmark does
+not measure (DISTANT 29). A property given on the command line stands, as does the player's tier for
+a group (`distantTerrain` for distant terrain; a stored `distantReach` line still names it).
 Near terrain's radius is the game's render distance and Cubature's vertical distance, which stay
 the player's. Where the GPU or the driver changed, the benchmark runs again when the first screen
-opens and its tiers apply from the next launch.
+opens and its tiers apply from the next launch. A result stored by another version of the benchmark
+is not applied at startup: its tiers were priced by another calibration, so the parts start with
+their own settings until the benchmark has run again.
 
 **When it runs.** Where nothing is stored under the key, a digest of the GPU (the context's
 vendor and renderer strings and interop's device identifier), the driver (the context's
@@ -1523,13 +1530,14 @@ figures are taken as the top state's, as the other items' settled runs are.
 - Not counted, since not built or not measured: fog and clouds, ambient occlusion, and the
   shading that the shadow filter and indirect light add to the stage. Each is added to its tiers
   when measured, which can only raise the speeds needed.
-- Distant terrain, the reach group, is its own line since benchmark version 5 (VERIFICATION, distant
-  terrain's cost): 0.973 ms, 0.928 ms a million faces and 0.181 ms a million render pixels, at the
-  faces each tier's reach draws once its tiles are stored, the mean of two forest places: 1.25, 1.98,
-  2.82 and 4.30 million at 256, 384, 512 and 768 blocks (version 6). A primitive of it costs about
-  three times one of opaque terrain, so the reference's figures are its own; the terrain probe's ratio
-  stands for how much faster a machine draws it. At 2560 by 1440 it takes about 2.4, 3.2, 4.3 and
-  5.6 ms on the reference card, the largest group of every tier.
+- Distant terrain, the group that sets its reach and quality, is its own line since benchmark version 5
+  (VERIFICATION, distant terrain's cost): 0.973 ms, 0.928 ms a million faces and 0.181 ms a million
+  render pixels, at the faces each tier's settings draw once its tiles are stored, the mean of two
+  forest places: 1.15, 1.81, 2.82 and 4.30 million, LOW and MEDIUM with level 0's tops alone occluded
+  (version 7, DISTANT 29; version 6 took 1.25, 1.98, 2.82 and 4.30 with every level's). A primitive of
+  it costs about three times one of opaque terrain, so the reference's figures are its own; the
+  terrain probe's ratio stands for how much faster a machine draws it. At 2560 by 1440 it takes about
+  2.3, 3.0, 4.3 and 5.6 ms on the reference card, the largest group of every tier.
 - **Rendering below the output costs time at today's frame.** The scaler's passes take, at P0,
   0.98 ms at 2560 by 1440 output from 0.67, 0.97 from 0.77 and 0.96 for the temporal pass alone
   at the output's size (HIGH and MAX), and 1.52, 1.78 and 2.01 ms at 3840 by 2160, with about
@@ -1547,12 +1555,15 @@ figures are taken as the top state's, as the other items' settled runs are.
   LOW draws natively on the card's measured run; a card
   whose terrain runs faster than its memory against the reference's saves less and may draw
   natively. The chosen scales are logged and stored with each run. On the run the unit test holds, this card takes
-  MEDIUM at 2560 by 1440 (6.42 ms of the 7, a fit of 1.09) and LOW at 3840 by 2160 (6.56 ms, a
-  fit of 1.07), distant terrain counted; before it was counted, HIGH and MEDIUM. Its score runs 0.85
+  HIGH at 1280 by 720 (6.56 ms of the 7, a fit of 1.07), MEDIUM at 1920 by 1080 and 2560 by 1440
+  (6.29 ms, a fit of 1.11) and LOW at 3840 by 2160 (6.48 ms, a fit of 1.08), distant terrain counted
+  with each tier's quality (version 7; 6.42 and 6.56 ms at version 6); before it was counted, HIGH
+  and MEDIUM. Its score runs 0.85
   to 1.14 between places, so at the slowest places these fits fall below one; the band keeps
   whichever tier is stored first.
-- The memory each tier holds, at 2560 by 1440: 307, 660, 1,029 and 1,441 MiB (near terrain's
-  arenas 128 to 704 MiB, distant terrain's reach about 40 to 250 MiB by DISTANT's survey, the
+- The memory each tier holds, at 2560 by 1440: 334, 711, 1,083 and 1,450 MiB (near terrain's
+  arenas 128 to 704 MiB, distant terrain's arena pages at each tier's settings with its material
+  images, 67, 131, 195 and 259 MiB (DISTANT 29), the
   light's layers with their scratch 32 to 256 MiB, the light scene's lookup and bricks 8.6, 15.0
   and 23.1 MiB with MAX's states within radius 12, 39 MiB, and 30.5 MiB a render megapixel and
   15.3 an output megapixel for targets and history).
