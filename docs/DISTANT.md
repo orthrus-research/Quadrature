@@ -348,10 +348,10 @@ measured; mesquite 0.58, baobab and mahogany 0.81 to 0.93. A distant leaf's mate
 that color (`MaterialTable.seenFromAfar`, the same mean), where it took the color of the leaf
 texels alone.
 
-There is no cut-out. Distant terrain begins about 180 blocks out, where a texel of the image
-is a third of a pixel or less; a cut-out that small is a pattern at the scale of a pixel,
-which crawls as the camera moves, or needs a multisampled frame, which the game's is not; and
-the game's own leaves are solid there. What makes a far tree line read dark against the sky
+Level 0's leaves are cut out against their images near the join, as near terrain's are (section 30); every other
+leaf face is drawn solid in that color. Past the images' reach a texel is a third of a pixel or less, and a cut-out
+that small would be a pattern at the scale of a pixel, which crawls as the camera moves, or would need a multisampled
+frame, which the game's is not; no texel of Riven's leaf images is dropped in the copies coarser levels read. What makes a far tree line read dark against the sky
 is that it is solid and little fogged at a kilometer, not that its color is wrong: a tree
 line was (46, 55, 37) from the ground, the color of a near crown. More haze would be a change
 to the fog's two distances. Not seen in a game.
@@ -747,8 +747,8 @@ keeps one of them by a threshold that runs from all-fine to all-coarse across th
   which reads as fine grain in the band, not as a moving edge. When a stage accumulates over
   frames, the pattern is offset by the frame's index, so the band resolves to a true blend;
   the frame's index is an input that stage already needs. A pattern fixed to the ground was
-  weighed and set aside for the reason leaves have no cut-out: far out its cells are smaller
-  than a pixel.
+  weighed and set aside for the reason leaves past level 0 have no cut-out: far out its cells are
+  smaller than a pixel.
 - *A tile that has not arrived.* The other level is then drawn whole in the band: a tile
   without its partner is told so in its record (the spare `shows` value), and the schedule
   knows which are stored.
@@ -1948,10 +1948,9 @@ fight and no gap. Their d is the same because the place is the same.
 
 **Where they do not.**
 
-- *Leaves.* Near leaves are cut out and show what is behind them; distant leaves are solid in
-  the far color. In the band a crown goes from cut-out to solid by the pattern: the pixels
-  distant terrain keeps are solid. That is the change that happens anyway with distance,
-  spread over 16 blocks.
+- *Leaves.* Near leaves and level 0's distant leaves are both cut out against their images (section 30), so in
+  the band a crown keeps its look whichever side draws a pixel. Past level 0's images distant leaves are solid in
+  the far color, where a texel is smaller than a pixel.
 - *Small things.* Near terrain draws plants, slabs and other blocks distant terrain leaves
   out. In the band they thin out by the pattern, and through the pixels they lose the ground
   under them shows, which distant terrain draws.
