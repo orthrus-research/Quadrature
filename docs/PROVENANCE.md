@@ -644,7 +644,7 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 ### Distant water's edge at the join kept inside near terrain's columns by a margin
 - Code: `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java` (`nearHolds`,
   `JOIN_WATER_MARGIN`), `core/src/main/java/cc/orthrus/quadrature/core/lod/NearCover.java`
-  (`WATER_TIE_LIFT`)
+  (`WATER_TIE_DROP`)
 - Source: original, from the join's measured pixels (DISTANT 21.3). Facts used: the OpenGL
   specification's polygon rasterization, which places a primitive's vertices on a sub-pixel grid
   (`GL_SUBPIXEL_BITS`) before deciding which pixel centers it covers; screen-space derivatives
@@ -835,7 +835,9 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 ### The water set: water written once a pixel by depth, then laid over the picture
 - Code: `src/main/java/cc/orthrus/quadrature/terrain/WaterSet.java`; `writeWater` and `drawTranslucent` in
   `Terrain.java`; water's quads marked in `CubeMesher.java` (`isWater`) and held apart in `TranslucentCube.java`;
-  `beginGameFormat` in `TerrainProgram.java`
+  `beginGameFormat` in `TerrainProgram.java`; the water writers in `TerrainHook.java`, distant water written into
+  the set by `writeWater` in `src/main/java/cc/orthrus/quadrature/distant/Distant.java` and `WATER_INTO_SET` in
+  `DistantProgram.java`, a 256th under near water (`NearCover.WATER_TIE_DROP`)
 - Source: original, from DISTANT 21.1 and 21.4. Facts used: the OpenGL specification's depth test and blending, by
   which an unblended draw with depth written keeps the nearest fragment of a pixel whatever the order, and one blend
   of a stored color and alpha over the picture equals the blend the same fragment would have made drawn directly;

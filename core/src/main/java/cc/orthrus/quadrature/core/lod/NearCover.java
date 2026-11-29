@@ -19,14 +19,14 @@ public final class NearCover {
     public static final float WATER_SURFACE_DROP = 1f / 9f;
 
     /**
-     * How far distant water stays above the game's surface, in blocks: a 256th. Along the join both
-     * waters draw a strip a fraction of a pixel wide (see {@code DistantProgram.JOIN_WATER_MARGIN}).
-     * Distant water writes depth and near water comes after it; at one height near water passed the
-     * tie at some pixels and was blended over distant water, a speck brighter than both. A 256th puts
-     * distant water ahead of near water in depth at every distance it is drawn, and is a hundredth of
+     * How far distant water stands under the game's surface, in blocks: a 256th. Along the join both
+     * waters write a strip a fraction of a pixel wide into the water set (see
+     * {@code DistantProgram.JOIN_WATER_MARGIN}), which keeps the nearer by depth. Near water, with
+     * its image, is to win there; at one height the two tied and the tie went either way. A 256th
+     * puts near water ahead in depth at every distance distant water is drawn, and is a hundredth of
      * a pixel there.
      */
-    public static final float WATER_TIE_LIFT = 1f / 256f;
+    public static final float WATER_TIE_DROP = 1f / 256f;
 
     private NearCover() {
     }
@@ -153,8 +153,8 @@ public final class NearCover {
         return new float[] {from, Math.max(to, from + 1f)};
     }
 
-    /** How far a draw layer's top faces are lowered, in blocks: water to just above the game's surface. */
+    /** How far a draw layer's top faces are lowered, in blocks: water to just under the game's surface. */
     public static float topDrop(int drawLayer) {
-        return drawLayer == TileDraws.WATER ? WATER_SURFACE_DROP - WATER_TIE_LIFT : 0f;
+        return drawLayer == TileDraws.WATER ? WATER_SURFACE_DROP + WATER_TIE_DROP : 0f;
     }
 }

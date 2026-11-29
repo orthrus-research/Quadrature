@@ -100,6 +100,10 @@ final class Distant {
     private final float[] nearBox = new float[6];
     /** The pass into near terrain's targets, as one piece, and what it leaves as found. */
     private final Runnable targetWriter = this::writeTargets;
+    /** The water layer into near terrain's water set, at its translucent pass; due where the Mixin's place found the set in use. */
+    private final Runnable waterWriter = this::writeWater;
+    private boolean waterRegistered;
+    private boolean waterDue;
     private final StateGuard writerGuard = new StateGuard(WriterState.all());
     private final WriterState writerState = new WriterState(DistantProgram.COVER_UNIT, DistantProgram.IMAGES_UNIT);
     private final WriterAudit writerAudit = WriterAudit.ENABLED ? new WriterAudit() : null;
@@ -261,6 +265,7 @@ final class Distant {
         passReady = false;
         wrote = false;
         forwardDrawn = false;
+        waterDue = false;
         frame++;
         DriverMessageAccess.install();
         boolean following = follow();
@@ -320,6 +325,14 @@ final class Distant {
      * A change made from inside near terrain's call holds from the next pass.
      */
     private void registerWriter(boolean following) {
+        if (following != waterRegistered) {
+            waterRegistered = following;
+            if (following) {
+                TerrainHook.addWaterWriter(waterWriter);
+            } else {
+                TerrainHook.removeWaterWriter(waterWriter);
+            }
+        }
         boolean wanted = DistantSettings.SHADED && following;
         if (wanted != writerRegistered) {
             writerRegistered = wanted;
@@ -332,8 +345,7 @@ final class Distant {
     }
 
     /**
-     * The forward draw of the opaque and leaf layers, and of the water too where the shaded path is
-     * off: once a pass, into the framebuffer bound, with the state as found but for what the draw
+     * The forward draw of the opaque and leaf layers: once a pass, into the framebuffer bound, with the state as found but for what the draw
      * sets itself. In a pass near terrain calls the writer in, it is drawn there, in front of the
      * shading stage: the stage writes its result over the game's picture as near terrain's own
      * forward color is written over, and the depth these layers leave stays for what the game
@@ -344,9 +356,8 @@ final class Distant {
         readTimer(timer);
         GL33.glQueryCounter(timerStart[timer], GL33.GL_TIMESTAMP);
         timerFaces[timer] = draws.faces();
-        // On the shaded path the water waits for the Mixin's place, after the stage, and draws
-        // there without writing depth. Off it, one draw holds all three layers.
-        program.water(DistantSettings.SHADED ? DistantProgram.WATER_LEFT : DistantProgram.WATER_WITH);
+        // Water is drawn apart: into near terrain's water set at its translucent pass, or after this.
+        program.layers(DistantProgram.OPAQUE);
         lastDraws = program.draw(draws, arena, materials, modelView, projection, nearBox,
             passDaylight, cover,
             (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
@@ -356,6 +367,36 @@ final class Distant {
         forwardInWriter = inWriter;
         if (WriterAudit.ENABLED) {
             fogAtForward = fogState();
+        }
+    }
+
+    /**
+     * Near terrain's call at its translucent pass, with its water set bound (see
+     * {@link TerrainHook#addWaterWriter}): this pass's water layer, written into the set unblended and by depth,
+     * a 256th under the game's surface. Only in a pass whose Mixin's place found the set in use and had
+     * something to draw.
+     */
+    private void writeWater() {
+        if (!waterDue || failed) {
+            return;
+        }
+        waterDue = false;
+        DriverMessageAccess.enter("distant water");
+        try {
+            program.layers(DistantProgram.WATER_INTO_SET);
+            lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
+                passDaylight, cover,
+                (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
+                imageFade, passFading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
+                joinBand);
+        } catch (RuntimeException failure) {
+            DistantHook.sampling(false);
+            unsettle();
+            failed = true;
+            Quadrature.LOGGER.error("Distant terrain failed and is off for the rest of this run.", failure);
+        } finally {
+            program.layers(DistantProgram.OPAQUE);
+            DriverMessageAccess.leave();
         }
     }
 
@@ -407,14 +448,20 @@ final class Distant {
             cc.orthrus.quadrature.terrain.TerrainHook.probeAfter("distant terrain");
             // The targets, where there are any, were written before this place, in the writer's call.
             DistantHook.shaded(DistantSettings.SHADED && wrote);
-            if (DistantSettings.SHADED) {
-                program.water(DistantProgram.WATER_ALONE);
+            if (TerrainHook.writesWaterSet()) {
+                // Water waits for near terrain's translucent pass, which comes after the shading stage on
+                // the shaded path, and is written into the water set there with near water.
+                waterDue = true;
+            } else {
+                // No water set: water is blended over what is drawn here, out of the depth, so that what is
+                // under it stays the bed for whatever reads the depth afterwards.
+                program.layers(DistantProgram.WATER_FORWARD);
                 lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
                     passDaylight, cover,
                     (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
                     imageFade, fading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
                     joinBand);
-                program.water(DistantProgram.WATER_WITH);
+                program.layers(DistantProgram.OPAQUE);
             }
             if (captured && DistantSettings.SHADED_IMAGES && DistantHook.shaded()) {
                 TargetImages.write(TerrainHook.shadingTargets(), travel.lastName());

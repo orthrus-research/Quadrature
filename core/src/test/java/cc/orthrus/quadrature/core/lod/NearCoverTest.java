@@ -92,9 +92,9 @@ class NearCoverTest {
     }
 
     @Test
-    void onlyWaterIsLoweredToJustAboveTheGamesSurface() {
-        assertEquals(1f / 9f - 1f / 256f, NearCover.topDrop(TileDraws.WATER));
-        assertTrue(NearCover.topDrop(TileDraws.WATER) < NearCover.WATER_SURFACE_DROP);
+    void onlyWaterIsLoweredToJustUnderTheGamesSurface() {
+        assertEquals(1f / 9f + 1f / 256f, NearCover.topDrop(TileDraws.WATER));
+        assertTrue(NearCover.topDrop(TileDraws.WATER) > NearCover.WATER_SURFACE_DROP);
         assertEquals(0f, NearCover.topDrop(TileDraws.OPAQUE));
         assertEquals(0f, NearCover.topDrop(TileDraws.CUTOUT));
     }
