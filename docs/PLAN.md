@@ -287,6 +287,12 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
 - *P4-B4, built (fixes 1, 3 and 4):* DISTANT 23. Over the arrival's first 75 seconds, windows with a frame at or over
   25 ms fell from 33 to 2 and the worst frame from 121.1 to 65.6 ms, every view unchanged on every pixel. Fix 2,
   filling the table at the join, waits on the preview listing its states.
+- *P4-B6, built:* on `chore/retire-distant-horizons`, Cubature's integration with Distant Horizons is deleted (a
+  requisition, Cubature bc40e5bc and 8923113d): its Mixins and adapters, the server's preview pool, four options, the
+  native feed's tick phase, the world message's preview byte, the build's compile-only input and the lab's traces of
+  it. BASELINE's records with Distant Horizons stay as dated records, and VERIFICATION's `repeat` profile is stated
+  for Quadrature's own distant terrain. What names Distant Horizons in Quadrature is its refusal to start beside it
+  (D29).
 
 ## Capability and tier work
 
