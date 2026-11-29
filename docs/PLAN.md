@@ -330,8 +330,7 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   such); no wall or hole in distant ground shows in the frames. Level 0 whole after the jump at 17.5 s against 12.7,
   cold at 28 s against 21; 1,009 tiles sampled cold against 929; the frame tail after the jump the same but for the
   jump's own frame. The forest tour against main: distant ground the same, near terrain's snow and plants changed
-  with the kept world. Not met: no wall at every delay, for the tiles nothing else stands in for. Open as well: the
-  sky-like pixels on the near join's hill at 4 and 5 s, with the rule off and on alike.
+  with the kept world. The sky on the near join's hill and the pop that were left are the next bullet's.
 - *S5, arrival residuals, built and run:* DISTANT 28.3 (Workbench ledger runs 535 to 542 and 548). The sky on the near
   join's hill after the far jump was near terrain's coverage map holding the hill under its waiting surface bands by
   the rule for caves, from an eye in the open air: the box view showed it cyan and the screen probe read sky after
