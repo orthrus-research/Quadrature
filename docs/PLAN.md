@@ -242,7 +242,7 @@ reopened.
 | S2 | What players change shows from afar: cubes that differ from generation, reduced to runs and merged into tiles | Built and measured (DISTANT 25): a tower shows from 2 km, stored tiles patched 0.67 s after the build |
 | S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Built and measured on a dedicated server (DISTANT 25.5): 0.012 ms a tick over the minute of a 66-cube fill, reductions off the tick; single player shares the path, not run |
 | S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Built and measured (DISTANT 24); tiles are kept for the overlay's version (DISTANT 25.3) |
-| S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built and run in a game (DISTANT 18.4, 28.3): after a far jump sides two levels apart 0 at most delays against 25 to 86, up to 10 left, nearly all of tiles nothing else stands in for |
+| S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built and run in a game (DISTANT 18.4, 28.3): after a far jump sides two levels apart 0 at most delays against 25 to 86, up to 10 left, nearly all of tiles nothing else stands in for; no hole at any delay (the near join's hill closed) and no kept ground popping coarser and back |
 | S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Side faces and the join built and passed on both paths (DISTANT 21.3, 21.5, 21.6); leaves as cutout built and measured (DISTANT 30): level 0's leaves cut out near the join as near terrain's are, coarser levels solid, no GPU time added at 2560 by 1440 |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Measured; bar set (DISTANT 27.5): at the cap nothing added to the median and at most 1.0 ms to the 99th percentile; uncapped at most 0.6 ms on the flight's median, 1.5 ms on its 99th percentile, 1.0 ms on the arrival's and 2.5 ms on the held view's median; for 1280 by 720, the forward path and reach 384, from runs on a shared desktop |
@@ -332,6 +332,17 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   jump's own frame. The forest tour against main: distant ground the same, near terrain's snow and plants changed
   with the kept world. Not met: no wall at every delay, for the tiles nothing else stands in for. Open as well: the
   sky-like pixels on the near join's hill at 4 and 5 s, with the rule off and on alike.
+- *S5, arrival residuals, built and run:* DISTANT 28.3 (Workbench ledger runs 535 to 542 and 548). The sky on the near
+  join's hill after the far jump was near terrain's coverage map holding the hill under its waiting surface bands by
+  the rule for caves, from an eye in the open air: the box view showed it cyan and the screen probe read sky after
+  near terrain's layers and the hill's waiting columns under the ray. The map now holds ground under a waiting band
+  only from an eye under the ground of its own column. On one instance and world, pixels of sky away from silhouettes
+  at 3 to 5 s fell from 297, 10,350 and 3,483 to 0, and are 0 at every delay; the caves and chasm views are unchanged.
+  Kept ground popped coarser and back in 256 places (a level 4 band tile shown before the level 3 tiles over kept level
+  1 and 2 ground, off the tour's view); a coarse tile now waits while kept finer ground under it awaits finer tiles,
+  and none pops, level 0 whole as soon (14.3 s after the jump). No wall shows at any delay; the sides counted, at
+  most 8, are nearly all of tiles nothing else stands in for. Arrival time not changed: the extra tiles of the order
+  `meet` are the coarser ground each finer tile must meet.
 - *P4-B6, built:* Cubature's integration with Distant Horizons is deleted (a
   requisition, Cubature bc40e5bc and 8923113d): its Mixins and adapters, the server's preview pool, four options, the
   native feed's tick phase, the world message's preview byte, the build's compile-only input and the lab's traces of
