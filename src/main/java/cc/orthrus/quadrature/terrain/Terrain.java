@@ -1536,7 +1536,13 @@ public final class Terrain
     private int translucentDrawnLastFrame;
     /** The water set near water is written into and laid over the picture from (DISTANT 21.4). */
     private final WaterSet waterSet = new WaterSet();
+    private final int[] waterViewport = new int[4];
     private int waterCubesLastFrame;
+
+    @Override
+    public boolean writesWaterSet() {
+        return TranslucentCube.OWN && TranslucentCube.WATER_APART && waterSet.usable();
+    }
 
     /**
      * Draws the translucent layer of what the view sees, under the state the game has set for it: the cubes farthest
@@ -1610,8 +1616,8 @@ public final class Terrain
     }
 
     /**
-     * Writes the water of the cubes the view sees into the water set, then lays the set over the picture (DISTANT
-     * 21.4, step 2). In the state the game set for its translucent pass: blending is turned off while water is
+     * Writes the water of the cubes the view sees into the water set, after the water of the set's other writers
+     * (distant terrain's, {@link TerrainHook#addWaterWriter}), then lays the set over the picture (DISTANT 21.4). In the state the game set for its translucent pass: blending is turned off while water is
      * written, depth written, and the picture's depth tested as the game set it, so the nearest water fragment of a
      * pixel is the one kept and its depth is in the frame; for the composite blending is on again, as the game set it,
      * and depth is not tested. The program is left as {@link TerrainProgram#beginGameFormat} left it.
@@ -1626,6 +1632,14 @@ public final class Terrain
         boolean depthMask = cc.orthrus.quadrature.frame.GlStateMirror.depthMask;
         net.minecraft.client.renderer.GlStateManager.disableBlend();
         net.minecraft.client.renderer.GlStateManager.depthMask(true);
+        // Distant water first, by the same rule: it stands a 256th under the game's surface, so where both write
+        // near water is the nearer and is kept. A writer may bind what it needs: the set, the viewport and this
+        // program's vertex array are bound again after it.
+        org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, waterViewport);
+        TerrainHook.runWaterWriters();
+        waterSet.rebind();
+        org.lwjgl.opengl.GL11.glViewport(waterViewport[0], waterViewport[1], waterViewport[2], waterViewport[3]);
+        program.resume();
         int written = 0;
         for (int i = 0, seen = visible.count(); i < seen; i++) {
             TranslucentCube cube = translucents.get(visible.key(i));
