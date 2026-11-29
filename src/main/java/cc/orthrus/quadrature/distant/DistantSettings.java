@@ -60,12 +60,19 @@ final class DistantSettings {
     /**
      * {@code quadrature.distant.leaves}: {@code cutout} (the default) cuts level 0's leaf faces out
      * against their images near the join, as near terrain's cutout layer cuts its leaves, where the
-     * game draws its own leaves cut out (fancy graphics), and draws the far sides of level 0's crowns
-     * that the cut-out lets be seen; {@code solid} draws every leaf face whole in its color from afar,
+     * game draws its own leaves cut out (fancy graphics); {@code solid} draws every leaf face whole in its color from afar,
      * as before; {@code alternate}, a measurement, cuts them out on the frames a mix of the frame's
      * number chooses and draws them solid on the rest, and times the two apart (DISTANT 30).
      */
     static final String LEAVES = System.getProperty("quadrature.distant.leaves", "cutout");
+
+    /**
+     * {@code quadrature.distant.leaves.farSides}: {@code on} also draws, while leaves are cut out, the
+     * away-facing leaf faces of level 0's tiles within the images' reach, so that a dropped texel
+     * shows a crown's far side and not what lies behind the crown. Off by default: on the forest
+     * tour they added a tenth of the faces and 0.55 ms for no change seen at 1280 by 720 (DISTANT 30).
+     */
+    static final boolean LEAVES_FAR_SIDES = "on".equals(System.getProperty("quadrature.distant.leaves.farSides", "off"));
 
     /** Whether {@code quadrature.distant.leaves} is {@code alternate}. */
     static final boolean LEAVES_ALTERNATE = "alternate".equals(LEAVES);

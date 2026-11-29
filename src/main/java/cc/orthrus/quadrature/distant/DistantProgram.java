@@ -72,10 +72,10 @@ import org.lwjgl.opengl.GL45;
  * leaf face drops what a near one drops: little past some tens of blocks, where the smaller copies
  * close the gaps, and at the join the texels of the sparsest leaves and of crowns' edges. The test
  * eases off with the image across the fade to the flat color, so no line marks its end. A leaf side
- * face shows its image down its whole height, since a leaf run is one material. Level 0's crowns
- * also draw their far sides, which the cut-out lets be seen: the mesher makes no face between leaves,
- * so through a dropped texel there is the crown's far side, as near terrain shows the leaves behind.
- * Coarser levels and the rest of level 0 draw leaves solid, in the color the game's smaller copies
+ * face shows its image down its whole height, since a leaf run is one material. The mesher makes no
+ * face between leaves, so through a dropped texel there is what lies behind the crown, where near
+ * terrain shows the leaves behind; {@code quadrature.distant.leaves.farSides=on} draws the crowns' far
+ * sides for that, at a cost the picture does not repay (DISTANT 30). Coarser levels and the rest of level 0 draw leaves solid, in the color the game's smaller copies
  * give them from afar ({@code MaterialTable.seenFromAfar}), which is what a cut-out comes to there
  * (DISTANT 30). {@code quadrature.distant.leaves=solid} draws every leaf face solid.
  *

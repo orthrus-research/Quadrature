@@ -1189,11 +1189,11 @@ final class Distant {
                     }
                 }
             }
-            // With leaves cut out, a crown's far side shows through the texels its near side drops,
-            // as near terrain's leaves behind do: the mesher makes no face between leaves. Only for
-            // level 0's tiles that reach where images are drawn; after the near sides, which hide
-            // most of it by depth.
-            if (passCut && TileKey.level(key) == 0
+            // With leaves cut out and their far sides asked for, a crown's far side shows through the
+            // texels its near side drops, as near terrain's leaves behind do: the mesher makes no face
+            // between leaves. Only for level 0's tiles that reach where images are drawn; after the
+            // near sides, which hide most of it by depth.
+            if (passCut && DistantSettings.LEAVES_FAR_SIDES && TileKey.level(key) == 0
                 && reachesImages(originX, originZ, side, eyeX, eyeZ, imageFade[1])) {
                 for (int direction = 0; direction < FaceRecord.DIRECTIONS; direction++) {
                     if ((facing & 1 << direction) == 0) {
@@ -1427,7 +1427,7 @@ final class Distant {
                     flatSamples == 0 ? 0 : flatFaces / flatSamples)));
         line.append(String.format("%n  leaves: %s", "solid".equals(DistantSettings.LEAVES) ? "solid"
             : !Minecraft.getMinecraft().gameSettings.fancyGraphics ? "solid (the game's leaves are, on fast graphics)"
-            : !DistantSettings.LEAVES_ALTERNATE ? "cut out near the join"
+            : !DistantSettings.LEAVES_ALTERNATE ? "cut out near the join" + (DistantSettings.LEAVES_FAR_SIDES ? ", crowns' far sides drawn" : "")
             : String.format("alternate, GPU %.3f ms mean cut out (%d samples, %d faces mean), %.3f ms solid "
                     + "(%d samples, %d faces mean)", cutSamples == 0 ? 0.0 : cutNanos / 1e6 / cutSamples,
                 cutSamples, cutSamples == 0 ? 0 : cutFaces / cutSamples,
