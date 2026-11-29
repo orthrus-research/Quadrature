@@ -11,6 +11,9 @@ import java.nio.ByteOrder;
  * <p>The tints are kept to a byte each, which is what a biome's number needs; four lie in a 32-bit
  * word, the first in its low byte.
  *
+ * <p>For the mesh technique the boxes of its clusters ({@link ClusterBounds}) follow the tints, group after
+ * group; they are made here, on the thread that built the tile, and timed.
+ *
  * <p>Beside the mesh it carries the tile's runs, kept with the stored tile ({@link TileRuns}), and
  * whether they were read from the tile store rather than sampled.
  */
@@ -22,6 +25,9 @@ public final class BuiltTile {
     private ByteBuffer data = ByteBuffer.allocateDirect(64 << 10).order(ByteOrder.nativeOrder());
     private final int[] groupOffset = new int[TileMesh.GROUPS];
     private final int[] groupCount = new int[TileMesh.GROUPS];
+    private final int[] firstCluster = new int[TileMesh.GROUPS];
+    private int clusters;
+    private long boundsNanos;
     private long key;
     private long ticket;
     private TileRuns runs;
@@ -46,6 +52,15 @@ public final class BuiltTile {
      */
     public void set(long key, long ticket, TileMesh mesh, long sampleNanos, long meshNanos, TileRuns runs,
         boolean fromStore) {
+        set(key, ticket, mesh, sampleNanos, meshNanos, runs, fromStore, false);
+    }
+
+    /**
+     * As {@link #set(long, long, TileMesh, long, long, TileRuns, boolean)}, and with {@code bounds} the boxes of the
+     * mesh's clusters after the tints.
+     */
+    public void set(long key, long ticket, TileMesh mesh, long sampleNanos, long meshNanos, TileRuns runs,
+        boolean fromStore, boolean bounds) {
         this.key = key;
         this.ticket = ticket;
         this.runs = runs;
@@ -56,7 +71,8 @@ public final class BuiltTile {
         faces = mesh.faces();
         minimumY = mesh.minimumY();
         maximumY = mesh.maximumY();
-        int bytes = mesh.bytes() + TINT_BYTES;
+        clusters = bounds ? ClusterBounds.clusters(mesh) : 0;
+        int bytes = mesh.bytes() + TINT_BYTES + clusters * ClusterBounds.BYTES;
         if (data.capacity() < bytes) {
             data = ByteBuffer.allocateDirect(Math.max(bytes, data.capacity() * 2)).order(ByteOrder.nativeOrder());
         }
@@ -66,6 +82,12 @@ public final class BuiltTile {
             for (int x = 0; x < RunTile.CELLS; x++) {
                 data.put((byte) mesh.tint(x, z));
             }
+        }
+        boundsNanos = 0;
+        if (bounds) {
+            long started = System.nanoTime();
+            ClusterBounds.write(mesh, data, firstCluster);
+            boundsNanos = System.nanoTime() - started;
         }
         data.flip();
         for (int group = 0; group < TileMesh.GROUPS; group++) {
@@ -109,7 +131,22 @@ public final class BuiltTile {
 
     /** Bytes of {@link #data}. */
     public int bytes() {
-        return faces * FaceRecord.BYTES + TINT_BYTES;
+        return faces * FaceRecord.BYTES + TINT_BYTES + clusters * ClusterBounds.BYTES;
+    }
+
+    /** Clusters whose boxes follow the tints; 0 when none were asked for. */
+    public int clusters() {
+        return clusters;
+    }
+
+    /** Where a group's first cluster's box lies among the boxes, in clusters. */
+    public int firstCluster(int group) {
+        return firstCluster[group];
+    }
+
+    /** How long the boxes took to make. */
+    public long boundsNanos() {
+        return boundsNanos;
     }
 
     public int faces() {

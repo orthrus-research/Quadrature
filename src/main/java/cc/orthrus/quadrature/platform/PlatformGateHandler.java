@@ -1,6 +1,7 @@
 package cc.orthrus.quadrature.platform;
 
 import cc.orthrus.quadrature.Quadrature;
+import cc.orthrus.quadrature.core.platform.CapabilitySet;
 import cc.orthrus.quadrature.core.platform.GateFailure;
 import cc.orthrus.quadrature.core.platform.PlatformGate;
 import cc.orthrus.quadrature.core.platform.PlatformProfile;
@@ -21,6 +22,21 @@ public final class PlatformGateHandler {
     private final PlatformRequirements requirements;
     /** Null until the context has been read; empty when the platform is supported. */
     private List<GateFailure> failures;
+    /** What the context read at the gate provides; null until it has been read. */
+    private static volatile CapabilitySet capabilities;
+
+    /**
+     * The capabilities of the graphics context, as the gate read them, for a technique to ask for what it needs.
+     * Read now if the gate has not run, which needs the context current on the calling thread.
+     */
+    public static CapabilitySet capabilities() {
+        CapabilitySet held = capabilities;
+        if (held == null) {
+            held = CapabilitySet.of(PlatformReader.read());
+            capabilities = held;
+        }
+        return held;
+    }
 
     public PlatformGateHandler(PlatformRequirements requirements) {
         this.requirements = requirements;
@@ -30,6 +46,7 @@ public final class PlatformGateHandler {
     public void onGuiOpen(GuiOpenEvent event) {
         if (failures == null) {
             PlatformProfile profile = PlatformReader.read();
+            capabilities = CapabilitySet.of(profile);
             Quadrature.LOGGER.info("Platform: {}", profile.describe());
             if (CapabilityDump.enabled()) {
                 // Before the gate, so the dump is written on a platform the gate refuses too.

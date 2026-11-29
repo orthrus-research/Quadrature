@@ -1266,6 +1266,31 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   and are not stitched. No code from another renderer.
 - Added: 2026-11-29
 
+### Distant terrain drawn by mesh shaders: clusters culled in a task stage, faces expanded in a mesh stage
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/ClusterBounds.java`, `TileDraws.java` (task entries),
+  `BuiltTile.java` (boxes after the tints), `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java`
+  (`FACE`, `task`, `mesh`, `buildMesh`), `DistantSettings.java` (`TECHNIQUE`, `MESH_FACES`,
+  `MESH_FACING`, `mesh`), `TechniqueOrder.java`, `Distant.java` (task entries in the frame's list, timing by
+  technique), `platform/PlatformGateHandler.java` (`capabilities`), `tools/shaders/DumpShaders.java` and
+  `build.gradle` (task and mesh stages in the shader check)
+- Source: the Khronos registry's `NV_mesh_shader` specification (task and mesh stages, `DrawMeshTasksNV` and
+  the range of work group numbers it launches, the task stage's output block, output limits) and NVIDIA's
+  "Introduction to Turing Mesh Shaders" (2018), which describes culling clusters in the task stage and gives the
+  guidance of at most 64 vertices and 126 primitives a meshlet; the side planes of the view volume tested in clip
+  space, as any text on homogeneous clipping states them. Searched before building, 2026-11-29: US 10,853,994
+  (NVIDIA, filed 2019) claims rendering by ray tracing and rasterization combined; its description names culling in
+  a meshlet task shader, and no claim recites it. Its continuation, US 11,468,630, shares the title and was not read
+  past it. No patent was found that claims culling clusters in a task stage by their boxes.
+- Taken: a box a cluster of 32 face records in the tile's own units, made on the build threads; task entries of up
+  to 32 clusters built with the frame's list; a cluster kept unless every corner of its box lies beyond one side
+  plane, and, on request, unless the eye lies on the back of the plane of every face it holds; the kept clusters'
+  pieces sent on in their order; each face's corners built from the vertex stage's own text and joined as its two
+  triangles. The face record, the fragment stage and every rule of what is drawn are distant terrain's own.
+- Not taken: per-triangle culling in the mesh stage, cones of normals, occlusion culling in the task stage, and
+  vertices shared between faces; no sample code or other program's shaders were read. No code from another
+  renderer.
+- Added: 2026-11-29
+
 ## Design sources
 
 Techniques chosen in `docs/ARCHITECTURE.md` but not yet written have their sources listed

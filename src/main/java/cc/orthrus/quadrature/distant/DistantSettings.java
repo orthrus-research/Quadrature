@@ -86,6 +86,54 @@ final class DistantSettings {
         return !"solid".equals(LEAVES) && (!LEAVES_ALTERNATE || (mix(frame) & 2L) == 0);
     }
 
+    /** The vertex technique: faces expanded in the vertex stage, one indirect draw a layer and page. */
+    static final int VERTEX = 0;
+    /** The mesh technique: clusters culled in a task stage, faces expanded in a mesh stage (DISTANT 31). */
+    static final int MESH = 1;
+    /** Both, chosen frame by frame by a mix of the frame's number, and timed apart: a measurement. */
+    static final int ALTERNATE = 2;
+
+    /**
+     * {@code quadrature.distant.technique}: how the opaque and leaf layers are drawn. {@code vertex} (the default)
+     * expands each face record in the vertex stage; {@code mesh} culls clusters of 32 faces against the view in a
+     * task stage and expands the faces of those left in a mesh stage, where mesh shaders are present;
+     * {@code alternate}, a measurement, draws a frame one way or the other as a mix of its number chooses, by a
+     * third bit of the mix, and times the two apart (DISTANT 31). Any value but {@code vertex} makes each tile's
+     * cluster boxes on the build threads, a 32nd of its face records more.
+     */
+    static final int TECHNIQUE = technique(System.getProperty("quadrature.distant.technique", "vertex"));
+
+    /** Whether tiles carry their clusters' boxes: any technique but the vertex one may draw them by clusters. */
+    static final boolean CLUSTERS = TECHNIQUE != VERTEX;
+
+    /**
+     * {@code quadrature.distant.mesh.faces}: faces a mesh work group expands, 16 (the default: 64 vertices and 32
+     * triangles, NVIDIA's guidance of at most 64 and 126) or 8. A cluster of 32 faces is two or four such pieces.
+     */
+    static final int MESH_FACES = "8".equals(System.getProperty("quadrature.distant.mesh.faces")) ? 8 : 16;
+
+    /**
+     * {@code quadrature.distant.mesh.facing}: {@code on} (the default) also skips a cluster every face of which
+     * turns its back on the eye; {@code off} culls by the view alone. The vertex technique draws a group's faces
+     * that turn away too, with no culling by winding, so only {@code off} draws exactly its faces.
+     */
+    static final boolean MESH_FACING = !"off".equals(System.getProperty("quadrature.distant.mesh.facing", "on"));
+
+    /** The technique chosen now: the setting, or what a tour's chat line set since ({@link TechniqueOrder}). */
+    static volatile int chosen = TECHNIQUE;
+    /** Whether the mesh technique skips clusters that face away, now. */
+    static volatile boolean facing = MESH_FACING;
+
+    /** Whether a frame is drawn by the mesh technique, as far as the setting goes. */
+    static boolean mesh(long frame) {
+        int now = chosen;
+        return now == MESH || now == ALTERNATE && (mix(frame) & 4L) == 0;
+    }
+
+    static int technique(String value) {
+        return "mesh".equals(value) ? MESH : "alternate".equals(value) ? ALTERNATE : VERTEX;
+    }
+
     /** A frame's number mixed (splitmix64's finalizer, as near terrain's alternating runs mix theirs). */
     private static long mix(long x) {
         x += 0x9E3779B97F4A7C15L;

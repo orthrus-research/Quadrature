@@ -2,6 +2,7 @@ package cc.orthrus.quadrature.distant;
 
 import cc.orthrus.quadrature.Quadrature;
 import cc.orthrus.quadrature.core.lod.BuiltTile;
+import cc.orthrus.quadrature.core.lod.ClusterBounds;
 import cc.orthrus.quadrature.core.lod.Cover;
 import cc.orthrus.quadrature.core.view.ShadedGate;
 import cc.orthrus.quadrature.core.view.StateGuard;
@@ -95,6 +96,10 @@ final class Distant {
         long metFrame = NOT_MET;
         final int[] groupOffset = new int[TileMesh.GROUPS];
         final int[] groupCount = new int[TileMesh.GROUPS];
+        /** For the mesh technique: where its clusters' boxes start in its page, in words, and each group's first cluster. */
+        int boundsWord;
+        int clusters;
+        final int[] firstCluster = new int[TileMesh.GROUPS];
         /** Its runs, buried strata joined: for meshing it again without sampling, and for the store. */
         TileRuns runs;
         /** Whether its runs were read from the tile store. */
@@ -309,6 +314,21 @@ final class Distant {
     private long solidSamples;
     private long solidFaces;
     private boolean timersMade;
+    /**
+     * Whether this pass draws the opaque and leaf layers by the mesh technique, as asked; whether each timer's frame
+     * did; and, for the vertex technique then the mesh one, GPU time, frames and faces, and the client thread's
+     * time to issue the draw.
+     */
+    private boolean passMesh;
+    private final boolean[] timerMesh = new boolean[TIMERS];
+    private final long[] techniqueNanos = new long[2];
+    private final long[] techniqueSamples = new long[2];
+    private final long[] techniqueFaces = new long[2];
+    private final long[] issueNanos = new long[2];
+    private final long[] issueSamples = new long[2];
+    /** The clusters' boxes made on the build threads, for the tiles that carry them: time and tiles. */
+    private long boundsNanos;
+    private long tilesBounded;
 
     // Counters for the timing log.
     private long lastLogNanos = System.nanoTime();
@@ -431,6 +451,8 @@ final class Distant {
         materials.refresh();
         passCut = DistantSettings.leavesCut(frame) && DistantSettings.imaged(frame) && minecraft.gameSettings.fancyGraphics;
         program.leaves(passCut);
+        passMesh = DistantSettings.CLUSTERS && DistantSettings.mesh(frame);
+        program.technique(passMesh);
         settleMeet();
         list();
         arrival();
@@ -487,6 +509,7 @@ final class Distant {
         timerImaged[timer] = DistantSettings.imaged(frame);
         program.images(timerImaged[timer]);
         timerCut[timer] = passCut;
+        long issued = System.nanoTime();
         // Water is drawn apart: into near terrain's water set at its translucent pass, or after this.
         program.layers(DistantProgram.OPAQUE);
         lastDraws = program.draw(draws, arena, materials, modelView, projection, nearBox,
@@ -494,6 +517,9 @@ final class Distant {
             (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
             imageFade, passFading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(), joinBand);
         GL33.glQueryCounter(timerEnd[timer], GL33.GL_TIMESTAMP);
+        timerMesh[timer] = program.drewMesh();
+        issueNanos[timerMesh[timer] ? 1 : 0] += System.nanoTime() - issued;
+        issueSamples[timerMesh[timer] ? 1 : 0]++;
         forwardDrawn = true;
         forwardInWriter = inWriter;
         if (WriterAudit.ENABLED) {
@@ -889,6 +915,10 @@ final class Distant {
                 sampleNanos += tile.sampleNanos();
             }
             meshNanos += tile.meshNanos();
+            if (tile.clusters() > 0) {
+                boundsNanos += tile.boundsNanos();
+                tilesBounded++;
+            }
             if (schedule.built(key, ticket)) {
                 Resident old = residents.get(key);
                 if (key == checkKey && !tile.fromStore()) {
@@ -912,6 +942,9 @@ final class Distant {
                     resident.firstFace = (int) (arena.offset(block) / FaceRecord.BYTES);
                     resident.tintWord = (int) ((arena.offset(block) + (long) tile.faces() * FaceRecord.BYTES) / 4);
                     resident.faces = tile.faces();
+                    resident.clusters = tile.clusters();
+                    resident.boundsWord = (int) ((arena.offset(block) + (long) tile.faces() * FaceRecord.BYTES
+                        + BuiltTile.TINT_BYTES) / 4);
                     resident.minimumY = tile.minimumY();
                     resident.maximumY = tile.maximumY();
                     resident.runs = tile.runs();
@@ -919,6 +952,7 @@ final class Distant {
                     for (int group = 0; group < TileMesh.GROUPS; group++) {
                         resident.groupOffset[group] = tile.groupOffset(group);
                         resident.groupCount[group] = tile.groupCount(group);
+                        resident.firstCluster[group] = tile.firstCluster(group);
                     }
                     if (old != null) {
                         // Built again: the new mesh takes the old one's place, which has faded in already.
@@ -1290,8 +1324,14 @@ final class Distant {
                 for (int direction = 0; direction < FaceRecord.DIRECTIONS; direction++) {
                     if ((facing & 1 << direction) != 0) {
                         int group = TileMesh.group(layer, direction);
-                        draws.add(TileDraws.drawLayer(layer), tile.page, tile.firstFace + tile.groupOffset[group],
-                            tile.groupCount[group], record);
+                        if (tile.clusters > 0) {
+                            draws.add(TileDraws.drawLayer(layer), tile.page, tile.firstFace + tile.groupOffset[group],
+                                tile.groupCount[group], record, direction,
+                                tile.boundsWord + tile.firstCluster[group] * (ClusterBounds.BYTES / 4));
+                        } else {
+                            draws.add(TileDraws.drawLayer(layer), tile.page, tile.firstFace + tile.groupOffset[group],
+                                tile.groupCount[group], record);
+                        }
                     }
                 }
             }
@@ -1304,8 +1344,15 @@ final class Distant {
                 for (int direction = 0; direction < FaceRecord.DIRECTIONS; direction++) {
                     if ((facing & 1 << direction) == 0) {
                         int group = TileMesh.group(TileMesh.CUTOUT, direction);
-                        draws.add(TileDraws.drawLayer(TileMesh.CUTOUT), tile.page,
-                            tile.firstFace + tile.groupOffset[group], tile.groupCount[group], record);
+                        // Faces that turn away, drawn on purpose: the task stage is told no direction to test.
+                        if (tile.clusters > 0) {
+                            draws.add(TileDraws.drawLayer(TileMesh.CUTOUT), tile.page,
+                                tile.firstFace + tile.groupOffset[group], tile.groupCount[group], record, 7,
+                                tile.boundsWord + tile.firstCluster[group] * (ClusterBounds.BYTES / 4));
+                        } else {
+                            draws.add(TileDraws.drawLayer(TileMesh.CUTOUT), tile.page,
+                                tile.firstFace + tile.groupOffset[group], tile.groupCount[group], record);
+                        }
                     }
                 }
             }
@@ -1580,6 +1627,10 @@ final class Distant {
                     solidSamples++;
                     solidFaces += timerFaces[timer];
                 }
+                int technique = timerMesh[timer] ? 1 : 0;
+                techniqueNanos[technique] += nanos;
+                techniqueSamples[technique]++;
+                techniqueFaces[technique] += timerFaces[timer];
                 if (timerImaged[timer]) {
                     imagedNanos += nanos;
                     imagedSamples++;
@@ -1652,6 +1703,33 @@ final class Distant {
                 cutSamples, cutSamples == 0 ? 0 : cutFaces / cutSamples,
                 solidSamples == 0 ? 0.0 : solidNanos / 1e6 / solidSamples, solidSamples,
                 solidSamples == 0 ? 0 : solidFaces / solidSamples)));
+        if (DistantSettings.CLUSTERS) {
+            long clusters = 0;
+            long faces = 0;
+            for (Resident resident : residents.values()) {
+                clusters += resident.clusters;
+                faces += resident.faces;
+            }
+            line.append(String.format("%n  technique: %s, the mesh technique %s (%s; %d faces a mesh work group, %s); "
+                    + "GPU %.3f ms mean by vertices (%d samples, %d faces mean), %.3f ms by meshes (%d samples, %d faces "
+                    + "mean); the client thread issues the draw in %.3f and %.3f ms mean; %d task entries for %d commands; "
+                    + "cluster boxes %d, %.2f MiB beside %.1f MiB of face records, made in %.1f us a tile over %d tiles",
+                DistantSettings.chosen == DistantSettings.MESH ? "mesh" : DistantSettings.chosen == DistantSettings.ALTERNATE
+                    ? "alternate" : "vertex",
+                program.meshBuilt() ? "built" : "not built",
+                DistantSettings.facing ? "clusters facing away skipped" : "culled by the view alone",
+                DistantSettings.MESH_FACES, DistantSettings.DEBUG == DistantSettings.DEBUG_NONE ? "no debug view"
+                    : "a debug view, drawn by vertices",
+                techniqueSamples[0] == 0 ? 0.0 : techniqueNanos[0] / 1e6 / techniqueSamples[0], techniqueSamples[0],
+                techniqueSamples[0] == 0 ? 0 : techniqueFaces[0] / techniqueSamples[0],
+                techniqueSamples[1] == 0 ? 0.0 : techniqueNanos[1] / 1e6 / techniqueSamples[1], techniqueSamples[1],
+                techniqueSamples[1] == 0 ? 0 : techniqueFaces[1] / techniqueSamples[1],
+                issueSamples[0] == 0 ? 0.0 : issueNanos[0] / 1e6 / issueSamples[0],
+                issueSamples[1] == 0 ? 0.0 : issueNanos[1] / 1e6 / issueSamples[1],
+                draws.taskEntries(), draws.commandCount(), clusters, clusters * ClusterBounds.BYTES / 1048576.0,
+                faces * FaceRecord.BYTES / 1048576.0, tilesBounded == 0 ? 0.0 : boundsNanos / 1e3 / tilesBounded,
+                tilesBounded));
+        }
         line.append(String.format("%n  forward layers: drawn %s", forwardInWriter ? "in the writer's call, in front of the shading stage"
             : "at the place in front of entities"));
         if (WriterAudit.ENABLED) {
@@ -1748,6 +1826,13 @@ final class Distant {
         solidNanos = 0;
         solidSamples = 0;
         solidFaces = 0;
+        for (int technique = 0; technique < 2; technique++) {
+            techniqueNanos[technique] = 0;
+            techniqueSamples[technique] = 0;
+            techniqueFaces[technique] = 0;
+            issueNanos[technique] = 0;
+            issueSamples[technique] = 0;
+        }
         mostGpuNanos = 0;
         cpuNanos = 0;
         cpuSamples = 0;

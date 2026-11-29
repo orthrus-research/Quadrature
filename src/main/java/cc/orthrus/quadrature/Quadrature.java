@@ -128,6 +128,9 @@ public final class Quadrature {
         if (cc.orthrus.quadrature.platform.ScreenShots.on()) {
             MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.platform.ScreenShots());
         }
+        if (cc.orthrus.quadrature.distant.TechniqueOrder.wanted()) {
+            MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.distant.TechniqueOrder());
+        }
         if (cc.orthrus.quadrature.platform.TestFlight.isOn()) {
             MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.platform.TestFlight());
         }
