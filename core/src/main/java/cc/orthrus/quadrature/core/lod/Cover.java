@@ -108,6 +108,25 @@ public final class Cover {
     }
 
     /**
+     * The level whose tile draws a place, given as the level 0 tile position it lies in, by the rule above
+     * with bands taken as drawn by their finer side: the finest shown tile over it; else the coarsest kept
+     * tile over it, which no coarser kept tile hides; else -1, nothing.
+     */
+    public int drawnLevel(long cellX, long cellZ) {
+        for (int level = 0; level < rings.levels(); level++) {
+            if (tiles.shown(TileKey.of(level, (int) (cellX >> level), (int) (cellZ >> level)))) {
+                return level;
+            }
+        }
+        for (int level = rings.levels() - 1; level >= 0; level--) {
+            if (tiles.kept(TileKey.of(level, (int) (cellX >> level), (int) (cellZ >> level)))) {
+                return level;
+            }
+        }
+        return -1;
+    }
+
+    /**
      * Whether finer shown tiles draw all of a tile's ground. A tile of level 0 has none under it.
      * Ground outside the world, where no tile is wanted, counts as drawn.
      */

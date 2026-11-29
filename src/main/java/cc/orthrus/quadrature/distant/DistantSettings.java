@@ -267,11 +267,21 @@ final class DistantSettings {
     /** {@code quadrature.overlayLog}: a line for each patch as it arrives and as it is drawn, with the epoch time. */
     static final boolean OVERLAY_LOG = Boolean.getBoolean("quadrature.overlayLog");
 
+    /**
+     * {@code quadrature.distant.popLog}: {@code true} counts, over the places within 48 level 0 tiles of the
+     * viewer, those drawn coarser after a jump than they had already been drawn since it, and of them those
+     * drawn finer again ({@code Pops}), and logs the counts beside each travel capture. A diagnostic.
+     */
+    static final boolean POP_LOG = Boolean.getBoolean("quadrature.distant.popLog");
+
     /** Frames over which a newly stored tile fades in. */
     static final int ARRIVAL_FRAMES = 24;
 
     static final int DEBUG_NONE = 0;
-    /** Magenta where the near box holds distant ground and near terrain drew nothing in front of it. */
+    /**
+     * Where near terrain holds distant ground and drew nothing in front of it: magenta where its column is meshed,
+     * or the box holds it without the coverage map; cyan where it lies under a surface band (CoverageMap.held).
+     */
     static final int DEBUG_BOX = 1;
     /** Every face takes a color for its tile's level, and no fog. */
     static final int DEBUG_LEVEL = 2;

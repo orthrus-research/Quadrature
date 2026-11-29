@@ -286,6 +286,17 @@ public final class TileSchedule {
         leavingStale = true;
     }
 
+    /**
+     * Whether the selection holds a tile that is not stored and is still to arrive: waiting to be built, being
+     * built, or built and not yet stored. Not a tile spared or let go because finer tiles draw its ground, nor one
+     * whose build failed.
+     */
+    public boolean coming(long key) {
+        Tile tile = tiles.get(key);
+        return tile != null && tile.wanted && !tile.stored && (tile.work == QUEUED || tile.work == BUILDING
+            || tile.work == BUILT);
+    }
+
     /** Whether the selection holds a tile whose build failed: it will not arrive while it stays wanted. */
     public boolean lost(long key) {
         Tile tile = tiles.get(key);

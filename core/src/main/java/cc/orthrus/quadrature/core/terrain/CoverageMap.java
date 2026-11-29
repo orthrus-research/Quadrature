@@ -255,6 +255,13 @@ public final class CoverageMap {
         return x < 0 || x >= sizeX || z < 0 || z >= sizeX ? NONE : surface[z * sizeX + x];
     }
 
+    /** The lowest cube of a column's surface band, or {@link #NONE} where it is not known or outside the box. */
+    public int floorCubeY(int cubeX, int cubeZ) {
+        int x = cubeX - originX + across;
+        int z = cubeZ - originZ + across;
+        return x < 0 || x >= sizeX || z < 0 || z >= sizeX ? NONE : floor[z * sizeX + x];
+    }
+
     /** Every column's state, {@link #side} to a row, x fastest, the first at the box's lowest x and z. */
     public byte[] states() {
         return columns;
@@ -272,20 +279,36 @@ public final class CoverageMap {
      * Whether near terrain draws a place in a column of its box, by the column's state and the lowest
      * cube of its surface band, for an eye at a height: everywhere over the box's heights where the
      * surface is meshed; where the surface is known and waits, or lies outside the box, below the band
-     * when the eye is below it too, as in a cave, where near terrain draws the cave as it is meshed and
-     * the ground above hides the rest; nowhere else. So ground near terrain has not meshed yet is
-     * distant terrain's, and from above, through water, so is the bed under a surface still waiting.
-     * The distant draw asks the same of each fragment.
+     * when the eye is under the ground ({@link #underground}) and below that band too, as in a cave,
+     * where near terrain draws the cave as it is meshed and the ground above hides the rest; nowhere
+     * else. So ground near terrain has not meshed yet is distant terrain's: from above, through water,
+     * the bed under a surface still waiting, and from the open air below a hill, the hill under its
+     * waiting band, which an eye in the air sees and near terrain does not draw. The distant draw asks
+     * the same of each fragment.
+     *
+     * @param eyeUnderground whether the eye lies under the ground of its own column ({@link #underground})
      */
-    public static boolean held(byte state, int floorCubeY, double blockY, double eyeY) {
+    public static boolean held(byte state, int floorCubeY, double blockY, double eyeY, boolean eyeUnderground) {
         if (state == SURFACE_MESHED) {
             return true;
         }
-        if ((state == SURFACE_WAITING || state == NO_SURFACE) && floorCubeY != NONE) {
+        if (eyeUnderground && (state == SURFACE_WAITING || state == NO_SURFACE) && floorCubeY != NONE) {
             double floor = floorCubeY * 16.0;
             return blockY < floor && eyeY < floor;
         }
         return false;
+    }
+
+    /**
+     * Whether an eye lies under the ground: below the lowest cube of its own column's surface band. Only
+     * then does near terrain hold what lies under another column's waiting band ({@link #held}). An eye
+     * in the open air below a taller column's band, as beside a hill, is not under the ground; nor is
+     * one whose column the map does not know, or whose band is not known, so distant terrain draws there
+     * until it is.
+     */
+    public boolean underground(double eyeX, double eyeY, double eyeZ) {
+        int floorCubeY = floorCubeY((int) Math.floor(eyeX) >> 4, (int) Math.floor(eyeZ) >> 4);
+        return floorCubeY != NONE && eyeY < floorCubeY * 16.0;
     }
 
     /** Columns along a side of the box. */

@@ -231,17 +231,57 @@ class CoverageMapTest {
 
     @Test
     void nearTerrainHoldsWhatLiesUnderAKnownSurfaceFromBelowIt() {
-        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500, 0));
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500, 0, false));
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500, 0, true));
         // From a cave under a band that waits: under the band near terrain holds the column, from the band up it does not.
-        assertTrue(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 95.9, 45));
-        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 96, 45));
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 95.9, 45, true));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 96, 45, true));
         // From above the band, as over the sea: the bed under a waiting surface is distant terrain's.
-        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 2, 20, 111.6));
-        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, CoverageMap.NONE, -1000, -2000));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 2, 20, 111.6, false));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 2, 20, 111.6, true));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, CoverageMap.NONE, -1000, -2000, true));
         // A surface outside the box, above it from a cave.
-        assertTrue(CoverageMap.held(CoverageMap.NO_SURFACE, 9, 44, 45.6));
-        assertFalse(CoverageMap.held(CoverageMap.NO_SURFACE, CoverageMap.NONE, 44, 45.6));
-        assertFalse(CoverageMap.held(CoverageMap.NOT_LOADED, 6, 0, 0));
+        assertTrue(CoverageMap.held(CoverageMap.NO_SURFACE, 9, 44, 45.6, true));
+        assertFalse(CoverageMap.held(CoverageMap.NO_SURFACE, CoverageMap.NONE, 44, 45.6, true));
+        assertFalse(CoverageMap.held(CoverageMap.NOT_LOADED, 6, 0, 0, true));
+    }
+
+    /**
+     * The kept tour's hill after its far jump (DISTANT 28.3): an eye 200 blocks up in the open air, over a column
+     * whose band starts at cube 7, beside a hill whose bands start at cubes 15 to 20 and wait. Distant terrain is
+     * to draw the hill under those bands, which nothing else draws; from a cave it is not.
+     */
+    @Test
+    void underAWaitingBandOnlyFromUnderTheGround() {
+        CoverageMap map = new CoverageMap();
+        map.begin(105, 12, -23, 2, 12);
+        // The eye's column, meshed, its band at cubes 7 and 8; a hill column beside it, waiting, its band at 17 and 18.
+        map.cube(105, 8, -23, CoverageMap.CUBE_MESHED);
+        map.cube(105, 7, -23, CoverageMap.CUBE_MESHED);
+        map.band(105, -23, 7, 8);
+        map.cube(104, 17, -23, CoverageMap.CUBE_HELD);
+        map.cube(104, 18, -23, CoverageMap.CUBE_EMPTY);
+        map.band(104, -23, 17, 18);
+        map.finish(MAX);
+        assertEquals(CoverageMap.SURFACE_MESHED, map.state(105, -23));
+        assertEquals(CoverageMap.SURFACE_WAITING, map.state(104, -23));
+        assertEquals(17, map.floorCubeY(104, -23));
+
+        // In the open air below the hill's band: the eye is not under the ground, and the hill is distant terrain's.
+        assertFalse(map.underground(1680.5, 201.62, -362.5));
+        assertFalse(CoverageMap.held(map.state(104, -23), map.floorCubeY(104, -23), 240, 201.62,
+            map.underground(1680.5, 201.62, -362.5)));
+        // Under the ground of its own column, as in a cave: what lies under the hill's band is near terrain's.
+        assertTrue(map.underground(1680.5, 100, -362.5));
+        assertTrue(CoverageMap.held(map.state(104, -23), map.floorCubeY(104, -23), 240, 100,
+            map.underground(1680.5, 100, -362.5)));
+        // From that cave, the hill above the band is not, and the cave's own meshed column is, at any height.
+        assertFalse(CoverageMap.held(map.state(104, -23), map.floorCubeY(104, -23), 272, 100, true));
+        assertTrue(CoverageMap.held(map.state(105, -23), map.floorCubeY(105, -23), 300, 100, true));
+        // An eye whose column has no band known, or lies outside the map, is not under the ground.
+        assertFalse(map.underground(1660.5, 100, -362.5));
+        assertFalse(map.underground(5000, 100, 5000));
+        assertEquals(CoverageMap.NONE, map.floorCubeY(5000 >> 4, 5000 >> 4));
     }
 
     @Test

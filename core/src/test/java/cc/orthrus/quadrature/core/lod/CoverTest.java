@@ -391,4 +391,38 @@ class CoverTest {
             }
         }
     }
+
+    @Test
+    void theLevelThatDrawsAPlaceIsTheFinestShownElseTheCoarsestKept() {
+        Rings rings = new Rings(384, 4);
+        rings.select(0, 0);
+        java.util.Set<Long> shown = new java.util.HashSet<>();
+        java.util.Set<Long> kept = new java.util.HashSet<>();
+        Cover cover = new Cover(rings, new Cover.Tiles() {
+            @Override
+            public boolean wanted(long key) {
+                return true;
+            }
+
+            @Override
+            public boolean shown(long key) {
+                return shown.contains(key);
+            }
+
+            @Override
+            public boolean kept(long key) {
+                return kept.contains(key);
+            }
+        });
+        assertEquals(-1, cover.drawnLevel(5, 7));
+        kept.add(TileKey.of(1, 2, 3));
+        kept.add(TileKey.of(0, 5, 7));
+        // Of two kept tiles over a place, the coarser draws.
+        assertEquals(1, cover.drawnLevel(5, 7));
+        // A shown tile of any level takes the place from kept tiles; the finest shown draws it.
+        shown.add(TileKey.of(3, 0, 0));
+        assertEquals(3, cover.drawnLevel(5, 7));
+        shown.add(TileKey.of(2, 1, 1));
+        assertEquals(2, cover.drawnLevel(5, 7));
+    }
 }

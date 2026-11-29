@@ -12,6 +12,7 @@ import cc.orthrus.quadrature.core.lod.FarEdge;
 import cc.orthrus.quadrature.core.lod.Meet;
 import cc.orthrus.quadrature.core.lod.NearCover;
 import cc.orthrus.quadrature.core.lod.OverlayTiles;
+import cc.orthrus.quadrature.core.lod.Pops;
 import cc.orthrus.quadrature.core.lod.Travel;
 import cc.orthrus.quadrature.core.lod.Rings;
 import cc.orthrus.quadrature.core.lod.RunTile;
@@ -201,6 +202,11 @@ final class Distant {
             Resident tile = residents.get(key);
             return tile != null && tile.metFrame != NOT_MET;
         }
+
+        @Override
+        public boolean coming(long key) {
+            return schedule.coming(key);
+        }
     };
     /** Whether what {@link #meet} settled may be out of date: a tile stored, let go, or the selection changed. */
     private boolean meetStale = true;
@@ -208,6 +214,7 @@ final class Distant {
     private long[] keptKeys = new long[1024];
     /** At the last settling: the stored, wanted tiles held back, and the sides of drawn tiles beside ground two or more levels coarser. */
     private int heldBack;
+    private int waitedTiles;
     private int exposedSides;
     /** At the last settling: shown tiles that stay though the ground beside them has grown coarser since. */
     private int stayedTiles;
@@ -215,6 +222,9 @@ final class Distant {
     private int aloneSides;
     /** Since the last jump the travel capture saw: whether the first level 0 tile and every wanted one were shown, as told. */
     private int fineJump = -1;
+    /** With {@code quadrature.distant.popLog}: what draws each place near the viewer since the last jump. */
+    private final Pops pops = DistantSettings.POP_LOG ? new Pops(97) : null;
+    private int popsJump = -1;
     private boolean fineFirstTold;
     private boolean fineWholeTold;
     private final LongArrayList spared = new LongArrayList();
@@ -377,8 +387,8 @@ final class Distant {
         Quadrature.LOGGER.info("Distant terrain: fog {}; debug view {}.",
             DistantSettings.FOG ? "shared with near terrain, " + DistantSettings.FOG_START + " to "
                 + DistantSettings.FOG_END + " blocks" : "the game's on near terrain, none on distant terrain",
-            DistantSettings.DEBUG == DistantSettings.DEBUG_BOX ? "box (magenta where the near box holds ground and "
-                + "near terrain drew nothing in front)"
+            DistantSettings.DEBUG == DistantSettings.DEBUG_BOX ? "box (where near terrain holds ground and drew "
+                + "nothing in front: magenta for a meshed column or the box, cyan under a surface band)"
                 : DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL ? "level (a color a level, no fog)"
                 : DistantSettings.DEBUG == DistantSettings.DEBUG_EDGES ? "edges (a color a level, faces on a tile's outer side "
                     + "in magenta, no fog)" : "off");
@@ -457,6 +467,7 @@ final class Distant {
         list();
         arrival();
         tellFine();
+        countPops(viewer);
         passFading = DistantSettings.CROSSFADE && DistantSettings.DEBUG != DistantSettings.DEBUG_BOX;
         if (draws.commandCount() > 0) {
             if (passFading) {
@@ -1243,8 +1254,8 @@ final class Distant {
         nearBox[5] = (float) (boxMaxZ - view.originZ());
         double eyeX = view.originX();
         double eyeY = view.originY() + Minecraft.getMinecraft().getRenderViewEntity().getEyeHeight();
-        cover.heights(view.originY(), eyeY);
         double eyeZ = view.originZ();
+        cover.heights(view.originY(), eyeY, covered != null && covered.underground(eyeX, eyeY, eyeZ));
         float[] band = DistantHook.joinBand();
         joinPasses++;
         if (band == null) {
@@ -1509,6 +1520,7 @@ final class Distant {
         }
         meet.settle(meetKeys, count, keptKeys, keptCount, meetTiles, DistantSettings.MEET);
         heldBack = meet.heldBack();
+        waitedTiles = meet.waited();
         stayedTiles = meet.stayedCount();
         int drawn = 0;
         for (int i = 0; i < count; i++) {
@@ -1526,6 +1538,43 @@ final class Distant {
         }
         exposedSides = meet.exposedSides(meetKeys, drawn, meetTiles);
         aloneSides = meet.aloneSides();
+    }
+
+    /**
+     * With {@code quadrature.distant.popLog}: follows which level draws each place within 48 level 0 tiles of
+     * the viewer since the last jump ({@link Cover#drawnLevel}), and on a pass that saves a travel capture logs
+     * how many places were drawn coarser than they had already been since it, and of them how many finer again.
+     */
+    private void countPops(Entity viewer) {
+        if (pops == null || TravelCapture.DELAYS.length == 0 || travel.jump() < 0) {
+            return;
+        }
+        long cellX = Math.floorDiv((long) Math.floor(viewer.posX), 64L);
+        long cellZ = Math.floorDiv((long) Math.floor(viewer.posZ), 64L);
+        if (travel.jump() != popsJump) {
+            popsJump = travel.jump();
+            pops.reset(cellX, cellZ);
+        }
+        for (int z = 0; z < pops.side(); z++) {
+            for (int x = 0; x < pops.side(); x++) {
+                long placeX = pops.firstX() + x;
+                long placeZ = pops.firstZ() + z;
+                pops.observe(placeX, placeZ, arrival.drawnLevel(placeX, placeZ));
+            }
+        }
+        if (passCaptured) {
+            StringBuilder from = new StringBuilder();
+            for (int level = 0; level < LEVELS; level++) {
+                if (pops.coarsenedFrom(level) > 0) {
+                    from.append(from.length() == 0 ? "" : ", ").append("level ").append(level).append(' ')
+                        .append(pops.coarsenedFrom(level));
+                }
+            }
+            Quadrature.LOGGER.info("Distant terrain: pops after jump {} at {} ms: {} places drawn, {} drawn coarser than "
+                    + "they had been since the jump{}, {} of them finer again", popsJump, travel.sinceJumpMillis(),
+                pops.sampled(), pops.coarsened(), from.length() == 0 ? "" : " (finest before: " + from + ")",
+                pops.restored());
+        }
     }
 
     /** Tells the log when the first level 0 tile was shown after a jump, and when every wanted one was. */
@@ -1756,10 +1805,10 @@ final class Distant {
                     : DistantSettings.NEAR_FIRST ? "near first (the coarsest fill tiles, then from the finest level)"
                     : "coarsest level first")
             : String.format("%n  fill tiles: off"));
-        line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back, %d shown that stay beside "
+        line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back (%d of them waiting so as not to turn kept finer ground coarser), %d shown that stay beside "
                 + "ground grown coarser; %d sides of drawn tiles beside ground two or more levels coarser, or kept and two "
                 + "finer, %d of them of tiles nothing else stands in for; the viewer's place drawn by %s",
-            DistantSettings.MEET ? "on" : "off", heldBack, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
+            DistantSettings.MEET ? "on" : "off", heldBack, waitedTiles, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
         line.append(DistantSettings.CROSSFADE
             ? String.format("%n  crossfade between levels: on, a band one coarser tile wide; tiles fade in over %d frames",
                 DistantSettings.ARRIVAL_FRAMES)

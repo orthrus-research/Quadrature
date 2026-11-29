@@ -365,9 +365,11 @@ water tint and the shared fog apply as before; there are no waves and no reflect
 layers are drawn with blending off and water with the game's usual blend, and the blend state
 is put back as found. Not seen in a game.
 
-**Debug views.** `-Dquadrature.distant.debug=box` shows where the near box stands open. After
-the ordinary draw, which leaves out what the box holds, the faces the box holds are drawn
-again in magenta, each moved straight away from the eye by a hundredth of its distance. They
+**Debug views.** `-Dquadrature.distant.debug=box` shows where near terrain's hold stands open. After
+the ordinary draw, which leaves out what near terrain holds (its coverage map, or the box without
+it), the faces it holds are drawn again, each moved straight away from the eye by a hundredth of
+its distance: in magenta where the column's surface is meshed or the box holds it, in cyan where
+the place lies under a surface band (`CoverageMap.held`). They
 keep their place on the screen and lose to anything at their own depth or nearer, so a pixel
 is magenta only where distant terrain has ground in the box and near terrain drew nothing in
 front: a cube not yet meshed, a hole in near terrain, or a box larger than what near terrain
@@ -1787,6 +1789,12 @@ tiles are stored, which is before its ring's.
   only once what replaces it is shown (28.3, `Meet`). Run in a game after the jump of 2 km: sides of
   drawn tiles two levels apart, 25 to 86 from 5 to 12 s without the rule, are 0 but 1 to 10 at 8 to
   12 s, nearly all of tiles nothing else could stand in for.
+- A coarse tile not yet shown waits while kept ground finer than it under it awaits the finer tiles wanted there, so
+  that kept ground does not turn coarser and back (28.3, `Meet`): after the jump of 2 km, 256 places of 64 blocks
+  popped so before, none since, and level 0 is whole as soon.
+- Near terrain holds what lies under a waiting surface band only from an eye under the ground of its own column
+  (28.3, `CoverageMap.underground`): the sky that showed through a hill above the eye at the near join, 10,350 pixels
+  4 s after the jump, is gone at every delay.
 - How long the first tile takes is not changed by any of this: section 19.
 
 ## 19. Arrival: how long, and in what order
@@ -1824,7 +1832,8 @@ not measured.
 **Chosen:** every level together, a tile counted nearer by its side (`order=meet`), since a tile
 is shown only beside ground within a level of its own (28.3) and this order builds that ground
 first; in the lab's world cold, all of level 0 is shown at 28 s against 21 with `near`, whose
-level 0 would otherwise wait for every ring round it (28.3). `near` measured as above: a first
+level 0 would otherwise wait for every ring round it (28.3); the tiles it adds are the coarser ground each finer
+tile must meet, and were left as they are (28.3, Arrival time). `near` measured as above: a first
 picture at 19 seconds, coarse ground to 8 km at 34, full detail about the viewer at 46, all at
 about 107; finest first shows detail 16 seconds sooner and the horizon 55 later.
 
@@ -3371,7 +3380,7 @@ tiles beside ground two or more levels coarser, or kept and two finer.
   while near terrain arrives, the same with the rule off and on, so not walls of arriving tiles.
 - **Holes.** Pixels sky-like at a delay and not in the place's settled frame read the same with the rule off and on
   to 4 s; at 4 and 5 s 5,877 to 6,260 in both, on the hill to the right where near terrain arrives, a finding that
-  predates the rule, its cause not shown; from 6 to 12 s 2,418 to 97 with the rule on against 2,677 to 24 off, on the
+  predates the rule, its cause found below; from 6 to 12 s 2,418 to 97 with the rule on against 2,677 to 24 off, on the
   same hill's near terrain as it meshes (the masks at 7 and 10 s lie there). No hole shows in distant ground.
 - **Cost.** After the jump the first level 0 tile is shown at 7.1 s against 4.8, all 144 at 17.5 s against 12.7, the
   place whole at 30.9 s against 28.6 to 31.4 in the runs before. Cold, all of level 0 at 27.8 to 28.6 s against 20.3
@@ -3385,6 +3394,62 @@ tiles beside ground two or more levels coarser, or kept and two finer.
   build: views within `near` but 01 (0.12 to 0.27%), 02 (2.9%, in this run only) and 08 (0.07 to 0.13%), every
   differing pixel on near terrain, snow cover, plants and shore water, which the world kept between sessions changes;
   distant ground is the same (runs 530 and 533).
+
+**The hole on the hill, found and closed, 2026-11-29.** On one instance and world, the store on, the kept world, the
+kept tour as above. The output split by quadrant puts every such pixel in the upper right, where the hill rises above
+the eye; in the box view (`quadrature.distant.debug=box`, which now draws what near terrain's coverage map holds in
+magenta for a meshed column and in cyan under a surface band) those pixels are cyan: 13,715 at 2 s, 9,666 at 4 s,
+5,116 at 5 s, 1,334 at 6 s and 460 at 12 s, none when whole (ledger run 535). The screen probe at hole pixels 4 s
+after the jump (`quadrature.terrain.probeAfterJump`, with the coverage map read along each point's ray): after near
+terrain's opaque layers the pixel is sky; after distant terrain it is cyan; the ray crosses columns of the hill whose
+surface bands begin 240 to 320 blocks up and wait, at 236 to 281 blocks, below those bands; the eye is 200 blocks up
+over a meshed column whose band begins at 112. So near terrain neither had a mesh there nor was culled: the coverage
+map held the hill under its waiting bands, by the rule meant for caves (28.4), which asked only whether the eye was
+below the band of the column looked at. Near terrain draws nothing under a band but caves, so from the open air the
+hill under its bands is distant terrain's.
+
+The rule now asks as well whether the eye lies under the ground of its own column, below that column's band
+(`CoverageMap.underground`, sent to the draw with the eye's height). From the open air distant terrain draws the hill
+until near terrain meshes it; from a cave near terrain holds what lies under a waiting band as before. An eye whose
+column has no band known yet is not under the ground. From a cave mouth, a waiting hill whose band lies above the eye
+is near terrain's until it is meshed.
+
+| Pixels sky-like and not within 2 of the whole frame's sky | 0.5 s | 2 s | 3 s | 4 s | 5 s | 6 to 12 s |
+|---|---|---|---|---|---|---|
+| Before (0fc1001, run 536) | 0 | 0 | 297 | 10,350 | 3,483 | 0 |
+| After (dff0841, run 537) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Every change of this section (de35a22, run 542) | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The sky-like pixels left at a delay, 24 to 171, all lie within 2 pixels of the whole frame's sky: silhouettes a pixel
+apart, the same before and after. No wall shows in the frames at any delay; the sides counted in the log are as
+before, at most 8 at 4 to 12 s, nearly all of tiles nothing else stands in for. Under the ground nothing changed: the
+robust tour's chasm and caves views against the build before, one instance, are identical in the chasm and the clear
+view and within 8 levels on every pixel of the caves view; the first view, 180 blocks up over the land, differs on
+9.7% of its pixels, in near terrain's snow and river, which the kept world changes (runs 538 and 539). The kept
+tour's own settled views on every change against the build before: the join and the step identical, the far view
+1.4% apart in near terrain, as two runs of one drawing apart (runs 536, 537, 541 and 542).
+
+**Kept ground popping coarser and back** (`quadrature.distant.popLog`, `Pops`): of the places of 64 blocks within 48
+level 0 tiles of the viewer, those drawn coarser after the jump than they had already been since it, and of those
+the ones drawn finer again. Before (337929d, runs 540 and 541): 256 popped coarser and back, all by the time the place
+was whole, between 12 and 26 s; the same 256 in `MeetTest`'s play of the jump: kept level 1 and 2 ground 2.2 to 2.7
+km west of the new place, under a level 4 band tile shown two tiles before the level 3 tiles over it. The other 866
+and 1,250 places drawn coarser stay so: the old place's kept ground, whose level is now coarser. They lie
+outside the tour's view: in the level view, 369 of its 921,600 pixels turned coarser and back, single pixels along
+bands and silhouettes. A coarse tile not yet shown now waits while a kept tile finer than it, which no coarser kept tile hides,
+lies under it and a tile wanted over that kept ground, from the kept tile's level to just finer than the waiting
+tile, is still to come (`Meet`, `TileSchedule.coming`); where the tile is the level its place is to have, nothing
+finer comes and it is shown. It waits only while its place is drawn without it. After (de35a22, runs 542 and 548):
+none popped coarser and back in either look; 2 to 5 tiles waited at a time; level 0 was whole 13.9 and 14.3 s after
+the jump against 13.9 and 14.0 s, and the place 25.9 and 26.9 s against 26.1 to 26.4, on the same instance; the level
+view's pixels turned coarser and back, 512, are again single pixels along bands and silhouettes. `MeetTest` plays
+five far jumps with none popped, and the kept tour's 256 without the wait; level 0 is whole after 1,251 of 1,502
+tiles either way.
+
+**Arrival time.** Not changed. On this instance level 0 was whole 13.9 to 14.3 s after the jump (runs 537, 540 to 542
+and 548; the 17.5 s above is another instance's). The tiles the order `meet` adds are each level's fill tiles about the
+camera: the ground one level coarser that every finer tile must stand beside before it is shown. Without them the
+finer tiles wait instead, as `near` showed above (the first level 0 tile after 480 of 520 tiles).
 
 ### 28.4 Motion and a tile arriving in view
 
@@ -3410,8 +3475,9 @@ the whole screen every 4 ticks, 100 frames; the tour's capture follows at the fa
 - **It opened distant columns into caves**, which the box had kept out: from a cave, the surface band above is not
   meshed, the column read as waiting, and distant terrain drew every height of it, the whole view a column's side
   (run 498). Near terrain now also holds what lies under a known surface band where the band waits or lies outside
-  its box (`CoverageMap.held`, read by the draw from a second channel of the map's texture); ground near terrain has
-  not meshed is still distant terrain's.
+  its box, from an eye under the ground of its own column (`CoverageMap.held`, `underground`; read by the draw from a
+  second channel of the map's texture; the eye's part since 28.3); ground near terrain has not meshed is still
+  distant terrain's.
 - **The view at the flight's end repeats.** Two runs of the flight under the box rule ended on views 15 pixels
   apart, and the settled view before it 1 pixel apart (run 475).
 - **Tiles arriving in view.** As the rings moved with the flight, up to 146 wanted tiles were not yet stored at once
@@ -3476,8 +3542,8 @@ Changed in Quadrature by these runs, each with tests where its rule is in `core`
 - Distant terrain lets every tile go and deletes its arena's pages from the client tick when no world is open or the
   open world offers no terrain preview.
 - Near terrain's coverage map is the join while distant terrain is drawn, in place of the box of held cubes
-  (`CoverageMap.wanted`); it holds what lies under a known surface band from below the band (`CoverageMap.held`),
-  read by the draw in world heights.
+  (`CoverageMap.wanted`); it holds what lies under a known surface band from below the band, for an eye under the
+  ground of its own column (`CoverageMap.held`, `underground`), read by the draw in world heights.
 - The shared fog knows the game's world fog by its shape (`WorldFog`), so it replaces it whatever the far plane.
 - Three diagnostics for tours: `quadrature.test.rejoin` (with the server's entry), `quadrature.test.screenShots`
   and `quadrature.test.flight`.
@@ -3485,8 +3551,7 @@ Changed in Quadrature by these runs, each with tests where its rule is in `core`
 Open:
 
 - After a far jump, up to 10 sides, nearly all of tiles nothing else could stand in for, stand beside ground two
-  levels apart for a few seconds; and sky-like pixels on the near join's hill at 4 and 5 s, with the rule off and on
-  (28.3).
+  levels apart for a few seconds (28.3).
 - A capture in a world with no preview cannot wait on distant terrain (28.2); it asks the cube source to say that no
   preview will come.
 - The flight's frames are 4 ticks apart and do not resolve a tile's fade over 24 frames.
