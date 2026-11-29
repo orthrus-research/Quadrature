@@ -369,6 +369,8 @@ final class DistantProgram {
         "uniform int crossfade;",
         "uniform int coverSide;",
         "uniform vec2 coverMinimum;",
+        "// The view's origin and the eye, in blocks of height: the draw's heights are from the origin.",
+        "uniform vec2 coverHeights;",
         "uniform float detailStart;",
         "uniform float detailEnd;",
         "in vec3 fromOrigin;",
@@ -437,7 +439,9 @@ final class DistantProgram {
         "        if (known.x == 3) {",
         "            return true;",
         "        }",
-        "        return (known.x == 2 || known.x == 1) && known.y != -32768 && place.y < float(known.y) * 16.0;",
+        "        float floorAt = float(known.y) * 16.0;",
+        "        return (known.x == 2 || known.x == 1) && known.y != -32768 && place.y + coverHeights.x < floorAt",
+        "            && coverHeights.y < floorAt;",
         "    }",
         "    return all(greaterThanEqual(place, nearMinimum)) && all(lessThan(place, nearMaximum));",
         "}",
@@ -569,6 +573,7 @@ final class DistantProgram {
     private int coverLocation;
     private int coverSideLocation;
     private int coverMinimumLocation;
+    private int coverHeightsLocation;
     private int holesLocation;
     private int bandWidthLocation;
     private int levelCountLocation;
@@ -693,6 +698,7 @@ final class DistantProgram {
         GL20.glUniform1i(coverLocation, COVER_UNIT);
         GL20.glUniform1i(coverSideLocation, cover.side());
         GL20.glUniform2f(coverMinimumLocation, coverX, coverZ);
+        GL20.glUniform2f(coverHeightsLocation, cover.originY(), cover.eyeY());
         GL20.glUniform1i(crossfadeLocation, holes == null ? 0 : 1);
         GL20.glUniform1i(levelCountLocation, levels);
         GL20.glUniform1i(fadeFrameLocation, fadeFrame);
@@ -882,6 +888,7 @@ final class DistantProgram {
         coverLocation = GL20.glGetUniformLocation(program, "cover");
         coverSideLocation = GL20.glGetUniformLocation(program, "coverSide");
         coverMinimumLocation = GL20.glGetUniformLocation(program, "coverMinimum");
+        coverHeightsLocation = GL20.glGetUniformLocation(program, "coverHeights");
         holesLocation = GL20.glGetUniformLocation(program, "holes");
         bandWidthLocation = GL20.glGetUniformLocation(program, "bandWidth");
         levelCountLocation = GL20.glGetUniformLocation(program, "levelCount");
@@ -902,7 +909,7 @@ final class DistantProgram {
             imageLayersLocation, imagedLocation, imagesLocation, detailStartLocation, detailEndLocation, coverLocation,
             coverSideLocation, coverMinimumLocation, holesLocation, bandWidthLocation, levelCountLocation,
             crossfadeLocation, shownMaskLocation, maskWordsLocation, acrossTilesLocation, squareOriginLocation,
-            joinBandLocation, joinOriginLocation, fadeFrameLocation};
+            joinBandLocation, joinOriginLocation, fadeFrameLocation, coverHeightsLocation};
     }
 
     private void locations(int[] kept) {
@@ -935,7 +942,8 @@ final class DistantProgram {
         squareOriginLocation = kept[i++];
         joinBandLocation = kept[i++];
         joinOriginLocation = kept[i++];
-        fadeFrameLocation = kept[i];
+        fadeFrameLocation = kept[i++];
+        coverHeightsLocation = kept[i];
     }
 
     private static int compile(int type, String source) {

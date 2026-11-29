@@ -270,18 +270,20 @@ public final class CoverageMap {
 
     /**
      * Whether near terrain draws a place in a column of its box, by the column's state and the lowest
-     * cube of its surface band: everywhere over the box's heights where the surface is meshed; below
-     * the band where the surface is known and waits, or lies outside the box, since what near terrain
-     * holds under the ground is drawn as it is meshed and is seen only from inside it, from a cave;
-     * nowhere else, so that ground near terrain has not meshed yet is drawn by distant terrain. The
-     * distant draw asks the same of each fragment.
+     * cube of its surface band, for an eye at a height: everywhere over the box's heights where the
+     * surface is meshed; where the surface is known and waits, or lies outside the box, below the band
+     * when the eye is below it too, as in a cave, where near terrain draws the cave as it is meshed and
+     * the ground above hides the rest; nowhere else. So ground near terrain has not meshed yet is
+     * distant terrain's, and from above, through water, so is the bed under a surface still waiting.
+     * The distant draw asks the same of each fragment.
      */
-    public static boolean held(byte state, int floorCubeY, double blockY) {
+    public static boolean held(byte state, int floorCubeY, double blockY, double eyeY) {
         if (state == SURFACE_MESHED) {
             return true;
         }
         if ((state == SURFACE_WAITING || state == NO_SURFACE) && floorCubeY != NONE) {
-            return blockY < floorCubeY * 16.0;
+            double floor = floorCubeY * 16.0;
+            return blockY < floor && eyeY < floor;
         }
         return false;
     }

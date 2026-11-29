@@ -230,16 +230,18 @@ class CoverageMapTest {
     }
 
     @Test
-    void nearTerrainHoldsWhatLiesUnderAKnownSurface() {
-        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500));
-        // A surface that waits: under its band near terrain holds the column, from the band up it does not.
-        assertTrue(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 95.9));
-        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 96));
-        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, CoverageMap.NONE, -1000));
+    void nearTerrainHoldsWhatLiesUnderAKnownSurfaceFromBelowIt() {
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_MESHED, CoverageMap.NONE, 500, 0));
+        // From a cave under a band that waits: under the band near terrain holds the column, from the band up it does not.
+        assertTrue(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 95.9, 45));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 6, 96, 45));
+        // From above the band, as over the sea: the bed under a waiting surface is distant terrain's.
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, 2, 20, 111.6));
+        assertFalse(CoverageMap.held(CoverageMap.SURFACE_WAITING, CoverageMap.NONE, -1000, -2000));
         // A surface outside the box, above it from a cave.
-        assertTrue(CoverageMap.held(CoverageMap.NO_SURFACE, 9, 44));
-        assertFalse(CoverageMap.held(CoverageMap.NO_SURFACE, CoverageMap.NONE, 44));
-        assertFalse(CoverageMap.held(CoverageMap.NOT_LOADED, 6, 0));
+        assertTrue(CoverageMap.held(CoverageMap.NO_SURFACE, 9, 44, 45.6));
+        assertFalse(CoverageMap.held(CoverageMap.NO_SURFACE, CoverageMap.NONE, 44, 45.6));
+        assertFalse(CoverageMap.held(CoverageMap.NOT_LOADED, 6, 0, 0));
     }
 
     @Test

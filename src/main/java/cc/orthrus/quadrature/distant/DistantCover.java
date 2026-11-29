@@ -24,6 +24,25 @@ final class DistantCover {
     private long firstBlockX;
     private long firstBlockZ;
     private ShortBuffer texels;
+    private float originY;
+    private float eyeY;
+
+    /**
+     * The heights the draw needs to read a band's floor, in blocks: the view's origin, from which the
+     * draw's heights are measured, and the eye. Once a pass, before the draw.
+     */
+    void heights(double originY, double eyeY) {
+        this.originY = (float) originY;
+        this.eyeY = (float) eyeY;
+    }
+
+    float originY() {
+        return originY;
+    }
+
+    float eyeY() {
+        return eyeY;
+    }
 
     /**
      * Follows the map: makes the texture for its size and writes it if it has changed.
