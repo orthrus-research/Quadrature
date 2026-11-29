@@ -34,13 +34,15 @@ import org.lwjgl.opengl.GL45;
  * fog on (see {@code DistantHook.fog}) both fade by one rule.
  *
  * <p>Water's top faces, and the upper edges of its side faces, are lowered to the level the game
- * draws a water surface at ({@link NearCover#WATER_SURFACE_DROP}), less a 256th that keeps them
- * ahead of near water in depth ({@link NearCover#WATER_TIE_LIFT}), so near and distant water meet
- * without a step. Water is the
- * last layer and is blended over the opaque ones by the alpha of the game's water image, which the
- * material carries as its cover: the game draws near water so, over its bed, and distant water drawn
- * opaque stood out far brighter (47, 68, 244 against 36, 51, 173 in the fourth run). Color, cover
- * and fog are worked out apart, so a later stage can light the surface itself.
+ * draws a water surface at ({@link NearCover#WATER_SURFACE_DROP}), and a 256th more, which leaves
+ * near water ahead in depth ({@link NearCover#WATER_TIE_DROP}), so near and distant water meet
+ * without a step. Water is drawn apart from the opaque layers, at near terrain's translucent pass,
+ * into the water set near water is written into ({@link #WATER_INTO_SET}): unblended, by depth, so
+ * that each pixel keeps one water surface, the nearest, and the set is laid over the picture once by
+ * its alpha. That alpha is the alpha of the game's water image, which the material carries as its
+ * cover: the game draws near water so, over its bed, and distant water drawn opaque stood out far
+ * brighter (47, 68, 244 against 36, 51, 173 in the fourth run). Color, cover and fog are worked out
+ * apart, so a later stage can light the surface itself.
  *
  * <p>Near the join a face of level 0 shows its material's image, not a flat color, so that near
  * terrain's images do not end on a line. The images are layers of one array texture, sixteen texels
@@ -467,8 +469,8 @@ final class DistantProgram {
         "        // With the join's fade, near terrain gives pixels up across its last blocks and distant",
         "        // terrain takes exactly those: the same distance, the same band, the pattern where",
         "        // near terrain keeps its complement.",
-        "        // Not water: near water is the game's own and does not fade, so distant water ends",
-        "        // where near terrain's columns begin and every pixel has one water surface.",
+        "        // Not water: near water does not fade, so distant water ends where near terrain's",
+        "        // columns begin, and the water set keeps one water surface a pixel.",
         "        float square = max(abs(fromOrigin.x - joinOrigin.x), abs(fromOrigin.z - joinOrigin.y));",
         "        if (imaged == 0 || joinBand.y <= joinBand.x || square <= joinBand.x || !" + FadePattern.GLSL_FUNCTION
             + "(gl_FragCoord.xy, clamp((square - joinBand.x) / (joinBand.y - joinBand.x), 0.0, 1.0), false, 0)) {",
@@ -587,20 +589,25 @@ final class DistantProgram {
     private int recordBuffer;
     private final float[] viewProjection = new float[16];
 
-    /** The forward draw's layers: all three in order, the opaque two, or the water alone. */
-    static final int WATER_WITH = 0;
-    static final int WATER_LEFT = 1;
-    static final int WATER_ALONE = 2;
-
-    private int water = WATER_WITH;
-
+    /** What a forward draw holds: the opaque and leaf layers. */
+    static final int OPAQUE = 0;
     /**
-     * Which layers the next forward draws hold. With the shaded path on, the opaque layers are
-     * drawn first and the water in a draw of its own after the targets are written, without
-     * writing depth; otherwise all three in one draw, as ever.
+     * The water layer alone, into the water set bound: unblended, with depth tested and written as
+     * found, so that the nearest water fragment of a pixel is kept, near terrain's or this one's.
      */
-    void water(int mode) {
-        water = mode;
+    static final int WATER_INTO_SET = 1;
+    /**
+     * The water layer alone, blended over what is drawn and out of the depth: only where near
+     * terrain writes no water set ({@code -Dquadrature.terrain.water=sorted},
+     * {@code -Dquadrature.terrain.translucent=game}, or a set that could not be made).
+     */
+    static final int WATER_FORWARD = 2;
+
+    private int layers = OPAQUE;
+
+    /** Which layers the next forward draws hold: {@link #OPAQUE}, {@link #WATER_INTO_SET} or {@link #WATER_FORWARD}. */
+    void layers(int which) {
+        layers = which;
     }
 
     private boolean imaged = DistantSettings.DETAIL;
@@ -712,25 +719,27 @@ final class DistantProgram {
         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, BIOMES_BINDING, materials.biomeBuffer());
         GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, commandBuffer);
         GL20.glUniform1i(overlayLocation, 0);
-        boolean waterAlone = !targets && water == WATER_ALONE;
+        boolean opaque = targets || layers == OPAQUE;
         int draws;
-        if (waterAlone) {
+        if (opaque) {
+            draws = layers(list, arena, true, false, false);
+        } else if (layers == WATER_INTO_SET) {
+            draws = layers(list, arena, false, true, false);
+        } else {
             // Over the opaque layers already drawn, and out of the depth: what is under water
             // stays the bed for whatever reads the depth afterwards.
             boolean wrote = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
             GL11.glDepthMask(false);
-            draws = layers(list, arena, false, true);
+            draws = layers(list, arena, false, true, true);
             GL11.glDepthMask(wrote);
-        } else {
-            draws = layers(list, arena, true, !targets && water == WATER_WITH);
         }
-        if (DistantSettings.DEBUG == DistantSettings.DEBUG_BOX && !targets && !waterAlone) {
+        if (DistantSettings.DEBUG == DistantSettings.DEBUG_BOX && !targets && opaque) {
             // The box view: the faces the box holds, in magenta, a little deeper than they lie.
             GL20.glUniform1i(overlayLocation, 1);
             GL20.glUniformMatrix4fv(projectionLocation, false, projection);
             // Not the water: its faces lie over the sea bed, and near water, which writes no depth,
             // cannot hide them. Without them, magenta seen through near water is a missing sea bed.
-            draws += layers(list, arena, true, false);
+            draws += layers(list, arena, true, false, false);
         }
         GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
         for (int binding = TILES_BINDING; binding <= BIOMES_BINDING; binding++) {
@@ -743,10 +752,15 @@ final class DistantProgram {
         return draws;
     }
 
-    /** The frame's three layers, one indirect draw for each page that has commands in it. */
-    private int layers(TileDraws list, DistantArena arena, boolean opaque, boolean water) {
-        // The opaque layers are drawn unblended whatever the game left set. Water is drawn last, over
-        // them, blended by its image's alpha as the game blends near water over its bed. The blend
+    /**
+     * The frame's layers asked for, one indirect draw for each page that has commands in it.
+     *
+     * @param blendWater whether water is blended over what is drawn; else it is written unblended, into the water set
+     */
+    private int layers(TileDraws list, DistantArena arena, boolean opaque, boolean water, boolean blendWater) {
+        // Every layer is drawn unblended whatever the game left set, but water drawn forward, which is
+        // blended by its image's alpha as the game blends near water over its bed. Into the water set
+        // its color and that alpha are written as they are, and the set is blended once. The blend
         // state is put back as it was found.
         boolean wasBlending = GL11.glIsEnabled(GL11.GL_BLEND);
         if (wasBlending) {
@@ -757,7 +771,7 @@ final class DistantProgram {
             if (layer == TileDraws.WATER ? !water : !opaque) {
                 continue;
             }
-            boolean blended = layer == TileDraws.WATER;
+            boolean blended = layer == TileDraws.WATER && blendWater;
             int sourceColor = 0;
             int targetColor = 0;
             int sourceAlpha = 0;

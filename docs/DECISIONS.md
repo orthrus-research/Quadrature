@@ -81,8 +81,8 @@ resource pack format, not a shader pack format, so this does not touch D5.
 
 **D14. Phase 2's performance bar is the vanilla renderer's measured baseline.**
 Quadrature's terrain must match or beat the vanilla near renderer as recorded in
-`docs/BASELINE.md`, under the same workload. That baseline exists and can be repeated with
-the same harness. Celeritas is measured as a comparison to report alongside, not as the
+`docs/BASELINE.md`, under the same workload. That baseline was measured on 2026-11-13 with
+Distant Horizons drawing the distance and is kept as run, not repeated (D29). Celeritas is measured as a comparison to report alongside, not as the
 condition for closing the phase.
 
 **D15. Quadrature is licensed Apache-2.0.**
@@ -133,9 +133,10 @@ Cubature integrates over a volume; quadrature integrates over a surface. The ren
 the first into the second. Java namespace `cc.orthrus.quadrature`, mod ID `quadrature`.
 
 **D10. Replaced support is deleted, not moved.**
-Cubature's vanilla chunk-render integration was deleted when Phase 2 closed (D24). Its Distant
-Horizons integration is not kept for comparison (D29) and is to be deleted from Cubature. Demonica,
-with the Celeritas it bundles, is not a target, and Cubature carries no integration with either.
+Cubature's vanilla chunk-render integration was deleted when Phase 2 closed (D24), and its Distant
+Horizons integration, with the lab's traces of it and its compile-only input, on 2026-11-28: it is
+not kept for comparison (D29). Demonica, with the Celeritas it bundles, is not a target either, and
+Cubature carries no integration with any of them.
 
 ## 2026-11-18
 

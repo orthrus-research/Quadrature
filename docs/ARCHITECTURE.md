@@ -960,8 +960,11 @@ the game meshes and draws the layer as before:
   At the same pass, before the sorted draw, they are written into the water set: a color
   target of 16 bits a channel sharing the picture's depth, without blending, so the nearest
   water fragment of a pixel is kept and its depth is in the frame. The set is then blended
-  over the picture once, under the game's blend (DISTANT 21.4). With
-  `-Dquadrature.terrain.water=sorted` water stays in the sorted draw.
+  over the picture once, under the game's blend (DISTANT 21.4). Distant terrain's water is written into the set
+  first, by the same rule, a 256th under the game's surface, so that near water is kept where both write (DISTANT
+  21.5); on the shaded path the pass comes after the stage's display (DISTANT 21.6). With
+  `-Dquadrature.terrain.water=sorted` water stays in the sorted draw, and distant water is blended after the opaque
+  layers.
 
 ### 6.6 Targets for shading
 

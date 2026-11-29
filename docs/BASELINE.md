@@ -1,8 +1,14 @@
 # Baseline
 
-What the current stack measures, as the bar Quadrature's phases are compared against.
-Captures use Riven's observability harness (`../Riven`, `tools/riven_observe.py`); how
-frames are compared is in [VERIFICATION.md](VERIFICATION.md).
+What the stack measured on 2026-11-13, before Quadrature drew any terrain: the game's near
+renderer with Distant Horizons drawing the distance, and Celeritas beside it for comparison.
+Phase 2's bar was the near renderer's figures here (D14). The records below are kept as they
+were run and are not repeated: Distant Horizons is not a reference (D29), and Cubature no
+longer carries an integration with it (D10). Phase 4's costs are measured on Quadrature's own
+runs, distant terrain on against off on one instance, world and workload ([PLAN.md](PLAN.md),
+P4-V3), and the flight workload below is the baseline flight those runs fly. These captures
+used Riven's observability harness of the time (`../Riven`, `tools/riven_observe.py`); runs
+now are Workbench sessions. How frames are compared is in [VERIFICATION.md](VERIFICATION.md).
 
 ## Conditions
 

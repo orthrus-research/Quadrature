@@ -644,7 +644,7 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 ### Distant water's edge at the join kept inside near terrain's columns by a margin
 - Code: `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java` (`nearHolds`,
   `JOIN_WATER_MARGIN`), `core/src/main/java/cc/orthrus/quadrature/core/lod/NearCover.java`
-  (`WATER_TIE_LIFT`)
+  (`WATER_TIE_DROP`)
 - Source: original, from the join's measured pixels (DISTANT 21.3). Facts used: the OpenGL
   specification's polygon rasterization, which places a primitive's vertices on a sub-pixel grid
   (`GL_SUBPIXEL_BITS`) before deciding which pixel centers it covers; screen-space derivatives
@@ -835,7 +835,9 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 ### The water set: water written once a pixel by depth, then laid over the picture
 - Code: `src/main/java/cc/orthrus/quadrature/terrain/WaterSet.java`; `writeWater` and `drawTranslucent` in
   `Terrain.java`; water's quads marked in `CubeMesher.java` (`isWater`) and held apart in `TranslucentCube.java`;
-  `beginGameFormat` in `TerrainProgram.java`
+  `beginGameFormat` in `TerrainProgram.java`; the water writers in `TerrainHook.java`, distant water written into
+  the set by `writeWater` in `src/main/java/cc/orthrus/quadrature/distant/Distant.java` and `WATER_INTO_SET` in
+  `DistantProgram.java`, a 256th under near water (`NearCover.WATER_TIE_DROP`)
 - Source: original, from DISTANT 21.1 and 21.4. Facts used: the OpenGL specification's depth test and blending, by
   which an unblended draw with depth written keeps the nearest fragment of a pixel whatever the order, and one blend
   of a stored color and alpha over the picture equals the blend the same fragment would have made drawn directly;
@@ -1166,6 +1168,24 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   persistent mapping of the table (a buffer drawn from is not kept mapped: the driver then places it in system memory,
   as measured for near terrain's arena, ARCHITECTURE 6.3). No code from another renderer.
 - Added: 2026-11-25
+
+### Distant tiles kept on disk, versioned per tile
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/TileSchedule.java` (tickets, versions, `rebuild`),
+  `TileRuns.java`, `TileFile.java`, `TileStore.java`, `TileKey.java` (`containing`),
+  `src/main/java/cc/orthrus/quadrature/distant/DistantStore.java`, `DistantWorkers.java`, `Distant.java`
+  (`checkStore`)
+- Source: original, from DISTANT 22.5 and 24. Facts used: the JDK's `java.util.zip` (`Deflater`, `Inflater`,
+  `CRC32`) and `java.nio.file` (a move that replaces a file) as their documentation describes them; Cubature's
+  preview interface and offer (`ClientPreviewOffer`), read for what they expose. Caching terrain tiles on disk is old
+  and common practice (for example US 6,111,583, filed 1997 and expired, a memory cache in front of a disk cache);
+  a search found no patent on checking a kept tile against a freshly generated one.
+- Taken: a file a tile, written beside its place and moved over it; a checksum over the compressed body; the least
+  recently used files deleted down to a fraction of a budget. The run's packing, the names in place of a session's
+  numbers, the preview version hashed from what the client knows with a salt a folder, the check of the store by
+  sampling one stored tile again, and the schedule's tickets and versions with a stored tile drawn while it is built
+  again are Quadrature's.
+- Not taken: a database or region files of many tiles; the mesh on disk. No code from another renderer.
+- Added: 2026-11-28
 
 ## Design sources
 
