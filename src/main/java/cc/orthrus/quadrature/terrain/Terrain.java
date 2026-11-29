@@ -2685,12 +2685,13 @@ public final class Terrain
         if (occlusion != null && layer == BlockRenderLayer.CUTOUT && !DIRECT) {
             occlusion.measure(view, visible, slots, FACES ? faceSlots : null);
         }
-        if (ScreenProbe.INSTANCE != null && layer == BlockRenderLayer.SOLID && caughtUp()) {
+        if (ScreenProbe.INSTANCE != null && layer == BlockRenderLayer.SOLID
+            && (ScreenProbe.INSTANCE.afterJump() || caughtUp())) {
             if (probeMesher == null) {
                 probeMesher = new CubeMesher(false, materials, rectangles);
             }
             ScreenProbe.INSTANCE.probe(meshes, TranslucentCube.OWN ? translucents : null, selectedCubes, source,
-                probeMesher, cameraX, cameraY, cameraZ);
+                probeMesher, coverage, cameraX, cameraY, cameraZ);
         }
         if (ScreenProbe.INSTANCE != null) {
             ScreenProbe.INSTANCE.sample(layer.toString(), false);

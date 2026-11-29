@@ -357,8 +357,8 @@ final class Distant {
         Quadrature.LOGGER.info("Distant terrain: fog {}; debug view {}.",
             DistantSettings.FOG ? "shared with near terrain, " + DistantSettings.FOG_START + " to "
                 + DistantSettings.FOG_END + " blocks" : "the game's on near terrain, none on distant terrain",
-            DistantSettings.DEBUG == DistantSettings.DEBUG_BOX ? "box (magenta where the near box holds ground and "
-                + "near terrain drew nothing in front)"
+            DistantSettings.DEBUG == DistantSettings.DEBUG_BOX ? "box (where near terrain holds ground and drew "
+                + "nothing in front: magenta for a meshed column or the box, cyan under a surface band)"
                 : DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL ? "level (a color a level, no fog)"
                 : DistantSettings.DEBUG == DistantSettings.DEBUG_EDGES ? "edges (a color a level, faces on a tile's outer side "
                     + "in magenta, no fog)" : "off");

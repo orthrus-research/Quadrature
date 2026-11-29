@@ -255,6 +255,13 @@ public final class CoverageMap {
         return x < 0 || x >= sizeX || z < 0 || z >= sizeX ? NONE : surface[z * sizeX + x];
     }
 
+    /** The lowest cube of a column's surface band, or {@link #NONE} where it is not known or outside the box. */
+    public int floorCubeY(int cubeX, int cubeZ) {
+        int x = cubeX - originX + across;
+        int z = cubeZ - originZ + across;
+        return x < 0 || x >= sizeX || z < 0 || z >= sizeX ? NONE : floor[z * sizeX + x];
+    }
+
     /** Every column's state, {@link #side} to a row, x fastest, the first at the box's lowest x and z. */
     public byte[] states() {
         return columns;

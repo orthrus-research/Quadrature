@@ -223,7 +223,10 @@ final class DistantSettings {
     static final int ARRIVAL_FRAMES = 24;
 
     static final int DEBUG_NONE = 0;
-    /** Magenta where the near box holds distant ground and near terrain drew nothing in front of it. */
+    /**
+     * Where near terrain holds distant ground and drew nothing in front of it: magenta where its column is meshed,
+     * or the box holds it without the coverage map; cyan where it lies under a surface band (CoverageMap.held).
+     */
     static final int DEBUG_BOX = 1;
     /** Every face takes a color for its tile's level, and no fog. */
     static final int DEBUG_LEVEL = 2;

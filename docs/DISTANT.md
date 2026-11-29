@@ -365,9 +365,11 @@ water tint and the shared fog apply as before; there are no waves and no reflect
 layers are drawn with blending off and water with the game's usual blend, and the blend state
 is put back as found. Not seen in a game.
 
-**Debug views.** `-Dquadrature.distant.debug=box` shows where the near box stands open. After
-the ordinary draw, which leaves out what the box holds, the faces the box holds are drawn
-again in magenta, each moved straight away from the eye by a hundredth of its distance. They
+**Debug views.** `-Dquadrature.distant.debug=box` shows where near terrain's hold stands open. After
+the ordinary draw, which leaves out what near terrain holds (its coverage map, or the box without
+it), the faces it holds are drawn again, each moved straight away from the eye by a hundredth of
+its distance: in magenta where the column's surface is meshed or the box holds it, in cyan where
+the place lies under a surface band (`CoverageMap.held`). They
 keep their place on the screen and lose to anything at their own depth or nearer, so a pixel
 is magenta only where distant terrain has ground in the box and near terrain drew nothing in
 front: a cube not yet meshed, a hole in near terrain, or a box larger than what near terrain
