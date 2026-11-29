@@ -1156,6 +1156,25 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   as measured for near terrain's arena, ARCHITECTURE 6.3). No code from another renderer.
 - Added: 2026-11-25
 
+### The overlay of edits laid over distant tiles
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunPatch.java`,
+  `core/src/main/java/cc/orthrus/quadrature/core/lod/OverlayTiles.java`,
+  `src/main/java/cc/orthrus/quadrature/distant/DistantWorkers.java` (a patch laid over the kept runs or the sampled
+  tile), `src/main/java/cc/orthrus/quadrature/distant/Distant.java` (`overlayFrame`, `overlayShown`)
+- Source: original (DISTANT 22 and 25). The patches come from Cubature's far-view stream through its public
+  `api.farview` (its docs/CHANGE-BUS.md, milestone 3), whose reduction applies the exposure rule of Quadrature's own
+  `RunMesher` on the server and whose footprint rule picks, in each cell, the written column nearest the cell's
+  middle.
+- Taken: spans of a cube's height replacing a column's runs, the preview standing above and below; a later patch,
+  which holds every span an earlier one did, laid over the kept runs without sampling; the schedule's version of a
+  stored tile moved only once its patch is held, and a file written for an overlay version only with that version's
+  edits; requests nearest the camera first, within a budget a second and at once, asked again when lost and given up
+  after three.
+- Not taken: whole cubes or block columns sent to the client (the server sends runs only); an exposure pass on the
+  client; a tile's apron followed by its own version. No code from another renderer, and none of a level-of-detail
+  mod's server feed.
+- Added: 2026-11-28
+
 ### Distant tiles kept on disk, versioned per tile
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/TileSchedule.java` (tickets, versions, `rebuild`),
   `TileRuns.java`, `TileFile.java`, `TileStore.java`, `TileKey.java` (`containing`),

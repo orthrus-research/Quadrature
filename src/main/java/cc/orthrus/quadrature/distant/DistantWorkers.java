@@ -3,12 +3,14 @@ package cc.orthrus.quadrature.distant;
 import cc.orthrus.quadrature.Quadrature;
 import cc.orthrus.quadrature.core.lod.BuiltTile;
 import cc.orthrus.quadrature.core.lod.RunMesher;
+import cc.orthrus.quadrature.core.lod.RunPatch;
 import cc.orthrus.quadrature.core.lod.RunTile;
 import cc.orthrus.quadrature.core.lod.TileKey;
 import cc.orthrus.quadrature.core.lod.TileMesh;
 import cc.orthrus.quadrature.core.lod.TileRuns;
 
 import io.github.opencubicchunks.cubicchunks.api.client.IClientPreviewWork;
+import io.github.opencubicchunks.cubicchunks.api.farview.FarPatch;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.TerrainPreviewWithdrawnException;
 
@@ -37,6 +39,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * strata and writes it to the store; either way it meshes it and leaves the result, with its runs,
  * in a queue the client thread empties. Each thread keeps one tile, mesher and mesh for all its
  * tasks.
+ *
+ * <p>A build given a patch of the overlay of edits (DISTANT 25) lays it over the tile before meshing:
+ * over the stored tile's kept runs when it has them, which a later patch may be laid over since it
+ * holds every span an earlier one did, or over the tile sampled. A tile is written to the store for
+ * its overlay version only when it holds a patch at least that new.
  */
 final class DistantWorkers {
 
@@ -58,8 +65,10 @@ final class DistantWorkers {
         }
     }
 
-    private static final class Scratch implements ICubicTerrainPreview.ColumnConsumer {
+    private static final class Scratch implements ICubicTerrainPreview.ColumnConsumer, FarPatch.Reader {
         final RunTile tile;
+        final RunTile merged;
+        final RunPatch patch = new RunPatch();
         final RunMesher mesher = new RunMesher();
         final TileMesh mesh = new TileMesh();
         final DistantMaterials materials;
@@ -69,7 +78,23 @@ final class DistantWorkers {
 
         Scratch(int floorY, int ceilingY, DistantMaterials materials) {
             tile = new RunTile(floorY, ceilingY);
+            merged = new RunTile(floorY, ceilingY);
             this.materials = materials;
+        }
+
+        @Override
+        public void span(int cellX, int cellZ, int bottomY, int topYExclusive) {
+            patch.beginSpan(RunTile.column(cellX, cellZ), bottomY, topYExclusive);
+        }
+
+        @Override
+        public void run(int bottomY, int topYExclusive, IBlockState state) {
+            if (state != lastState) {
+                lastState = state;
+                lastKind = DistantMaterials.kind(state);
+                lastMaterial = lastKind == RunTile.AIR ? 0 : materials.index(state);
+            }
+            patch.addRun(topYExclusive, lastMaterial, lastKind);
         }
 
         @Override
@@ -117,13 +142,27 @@ final class DistantWorkers {
         final boolean fresh;
         /** The store to read and write, or null. */
         final DistantStore store;
+        /** The overlay's patch to lay over the tile, or null. */
+        final FarPatch patch;
+        /** The stored tile's kept runs, to lay the patch over without sampling, or null. */
+        final TileRuns base;
+        /** The patch version the kept runs hold. */
+        final long baseVersion;
 
         Build(long key, long ticket, long overlayVersion, boolean fresh, DistantStore store) {
+            this(key, ticket, overlayVersion, fresh, store, null, null, 0);
+        }
+
+        Build(long key, long ticket, long overlayVersion, boolean fresh, DistantStore store, FarPatch patch,
+            TileRuns base, long baseVersion) {
             this.key = key;
             this.ticket = ticket;
             this.overlayVersion = overlayVersion;
             this.fresh = fresh;
             this.store = store;
+            this.patch = patch;
+            this.base = base;
+            this.baseVersion = baseVersion;
         }
     }
 
@@ -250,8 +289,15 @@ final class DistantWorkers {
             long started = System.nanoTime();
             TileRuns runs = build.store == null || build.fresh ? null : build.store.read(key, build.overlayVersion);
             boolean fromStore = runs != null;
+            // The patch version the tile holds: what a file for the overlay version holds, or what was laid over it.
+            long holds = fromStore ? build.overlayVersion : 0;
+            RunTile meshed = own.tile;
             if (fromStore) {
                 runs.into(own.tile);
+            } else if (build.patch != null && build.base != null) {
+                // A stored tile the overlay reached again: the new patch goes over its kept runs, with no sampling.
+                build.base.into(own.tile);
+                holds = build.baseVersion;
             } else {
                 if (sampler == null) {
                     sampler = preview.createTerrainPreviewSampler();
@@ -282,19 +328,31 @@ final class DistantWorkers {
                 own.tile.collapseBuried();
                 runs = TileRuns.of(own.tile);
             }
+            if (!fromStore && build.patch != null) {
+                own.lastState = null;
+                own.patch.reset(key, build.patch.version());
+                build.patch.read(own);
+                own.patch.finish();
+                own.patch.apply(own.tile, own.merged);
+                own.merged.collapseBuried();
+                meshed = own.merged;
+                runs = TileRuns.of(meshed);
+                holds = Math.max(holds, build.patch.version());
+            }
             long sampled = System.nanoTime();
-            own.mesher.mesh(own.tile, own.mesh);
+            own.mesher.mesh(meshed, own.mesh);
             BuiltTile result = spare.poll();
             if (result == null) {
                 result = new BuiltTile();
             }
             result.set(key, ticket, own.mesh, sampled - started, System.nanoTime() - sampled, runs, fromStore);
+            result.overlay(holds);
             if (request == null || request.told.compareAndSet(false, true)) {
                 built.add(result);
             } else {
                 spare.add(result);
             }
-            if (!fromStore && build.store != null && !build.fresh) {
+            if (!fromStore && build.store != null && !build.fresh && holds >= build.overlayVersion) {
                 // After the tile is handed over, so that writing it does not hold the picture back.
                 build.store.write(key, runs, build.overlayVersion);
             }
