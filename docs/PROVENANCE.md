@@ -1206,6 +1206,26 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 - Not taken: a database or region files of many tiles; the mesh on disk. No code from another renderer.
 - Added: 2026-11-28
 
+### Distant leaves cut out near the join
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/MaterialTable.java` (`cutoutImage`, `halveCutout`,
+  `CUTOUT_LEAST_ALPHA`), `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java` (the cut-out in the
+  fragment stage, `CUTOUT_REFERENCE`, the leaf layer's sampler), `DistantMaterials.java` (leaf layers with alpha),
+  `DistantSettings.java` (`LEAVES`, `leavesCut`), `Distant.java` (crowns' far sides, the report's timing by kind
+  of frame)
+- Source: the game's own behavior, from its public source: its smaller copies of an image with clear texels take the
+  mean in light of four texels, a clear one counting as none, and make a mean alpha under 96 clear
+  (`TextureUtil.generateMipmapData`); its cutout layers drop a fragment whose alpha is not over 0.1; its block texture
+  is sampled nearest within a level and linear between levels. The alpha test itself as the OpenGL 4.6 specification
+  and GLSL's `discard` define it. The interleaving of conditions by a mix of the frame's number is the record above's.
+- Taken: the game's rule for the alpha of a leaf image's smaller copies, written anew over distant terrain's 16-texel
+  images, with the colors left as the solid image's box means; the same reference and filtering; the test eased off
+  across the images' fade; a leaf side face's image down its whole height; the away-facing groups of level 0's leaf
+  layer drawn while leaves are cut out, so a dropped texel shows the crown's far side.
+- Not taken: faces between leaves in the mesher (more faces, and the tile store's version); coverage-preserving or
+  hashed alpha and alpha to coverage, which would change the picture from near terrain's; images or a cut-out past
+  level 0, where the smaller copies drop nothing (DISTANT 30). No code from another renderer.
+- Added: 2026-11-29
+
 ## Design sources
 
 Techniques chosen in `docs/ARCHITECTURE.md` but not yet written have their sources listed

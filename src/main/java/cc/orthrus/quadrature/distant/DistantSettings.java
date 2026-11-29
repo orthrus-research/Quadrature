@@ -57,6 +57,27 @@ final class DistantSettings {
         return DETAIL && (!DETAIL_ALTERNATE || (mix(frame) & 1L) == 0);
     }
 
+    /**
+     * {@code quadrature.distant.leaves}: {@code cutout} (the default) cuts level 0's leaf faces out
+     * against their images near the join, as near terrain's cutout layer cuts its leaves, where the
+     * game draws its own leaves cut out (fancy graphics), and draws the far sides of level 0's crowns
+     * that the cut-out lets be seen; {@code solid} draws every leaf face whole in its color from afar,
+     * as before; {@code alternate}, a measurement, cuts them out on the frames a mix of the frame's
+     * number chooses and draws them solid on the rest, and times the two apart (DISTANT 30).
+     */
+    static final String LEAVES = System.getProperty("quadrature.distant.leaves", "cutout");
+
+    /** Whether {@code quadrature.distant.leaves} is {@code alternate}. */
+    static final boolean LEAVES_ALTERNATE = "alternate".equals(LEAVES);
+
+    /**
+     * Whether a frame cuts level 0's leaves out, as far as this setting goes: always, never, or under
+     * {@code alternate} as a mix of its number chooses, by another bit of the mix than the images'.
+     */
+    static boolean leavesCut(long frame) {
+        return !"solid".equals(LEAVES) && (!LEAVES_ALTERNATE || (mix(frame) & 2L) == 0);
+    }
+
     /** A frame's number mixed (splitmix64's finalizer, as near terrain's alternating runs mix theirs). */
     private static long mix(long x) {
         x += 0x9E3779B97F4A7C15L;

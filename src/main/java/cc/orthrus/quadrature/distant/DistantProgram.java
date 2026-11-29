@@ -12,6 +12,7 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL40;
 import org.lwjgl.opengl.GL43;
 import org.lwjgl.opengl.GL45;
@@ -63,12 +64,20 @@ import org.lwjgl.opengl.GL45;
  * stored comes in by the same pattern over a few frames. A tile kept past
  * its ring takes no part. See {@code Rings.overlap} and docs/DISTANT.md, section 14.
  *
- * <p>Leaves are drawn solid. Distant terrain begins some 180 blocks out, where a leaf image's texel
- * is a third of a pixel or less: the game's own leaves are solid there, since its smaller copies of
- * the image average the clear texels in and the alpha test passes what is left. A cut-out at that
- * size is either a pattern at the scale of a pixel, which crawls as the camera moves, or coverage
- * from a multisampled target, which the game's frame is not. So a leaf face keeps its whole
- * rectangle and takes the color those smaller copies give it ({@code MaterialTable.seenFromAfar}).
+ * <p>Leaves are cut out where they have images, as near terrain's cutout layer cuts its own: a leaf
+ * face of level 0 within {@code detailEnd} drops the texels whose alpha is at or under the game's
+ * reference for its cutout layers ({@link #CUTOUT_REFERENCE}), read from a leaf image whose smaller
+ * copies take the game's alpha ({@code MaterialTable.halveCutout}), nearest texel within a level and
+ * linear between levels as the game samples its block texture. So at a given distance a distant
+ * leaf face drops what a near one drops: little past some tens of blocks, where the smaller copies
+ * close the gaps, and at the join the texels of the sparsest leaves and of crowns' edges. The test
+ * eases off with the image across the fade to the flat color, so no line marks its end. A leaf side
+ * face shows its image down its whole height, since a leaf run is one material. Level 0's crowns
+ * also draw their far sides, which the cut-out lets be seen: the mesher makes no face between leaves,
+ * so through a dropped texel there is the crown's far side, as near terrain shows the leaves behind.
+ * Coarser levels and the rest of level 0 draw leaves solid, in the color the game's smaller copies
+ * give them from afar ({@code MaterialTable.seenFromAfar}), which is what a cut-out comes to there
+ * (DISTANT 30). {@code quadrature.distant.leaves=solid} draws every leaf face solid.
  *
  * <p>Two debug views ({@code quadrature.distant.debug}). {@code level} gives every face a color for
  * its tile's level. {@code box} shows where the near box stands open: after the ordinary draw, the
@@ -125,6 +134,12 @@ final class DistantProgram {
      * over leaves. Distant crowns wrote 0.999 beside it.
      */
     static final float LEAF_OCCLUSION = 0.936f;
+
+    /**
+     * The alpha at or under which a cut-out leaf texel is dropped: the game's reference for its
+     * cutout layers, which near terrain tests its own leaves against.
+     */
+    static final float CUTOUT_REFERENCE = 0.1f;
 
     /** Near terrain's material table, bound here for the shaded path. */
     private static final int SHADED_BINDING = 4;
@@ -404,6 +419,8 @@ final class DistantProgram {
         "uniform int fadeFrame;",
         "// 0 while the water layer is drawn.",
         "uniform int imaged;",
+        "// 1 while the leaf layer is drawn with its leaves cut out against their images.",
+        "uniform int cutout;",
         "// The debug view, as the vertex stage's: 3 shows the pixels distant terrain keeps in the join.",
         "uniform int debugMode;",
         FadePattern.glsl(),
@@ -437,8 +454,11 @@ final class DistantProgram {
         "    return all(greaterThanEqual(place, nearMinimum)) && all(lessThan(place, nearMaximum));",
         "}",
         "void main() {",
-        "    // A pixel's step across the ground, taken before any fragment is discarded.",
+        "    // A pixel's step across the ground, taken before any fragment is discarded, and the image's",
+        "    // too, which picks its smaller copy, so that a discard cannot leave the look-up without them.",
         "    vec2 footprint = fwidth(fromOrigin.xz);",
+        "    vec2 texelX = dFdx(faceTexel);",
+        "    vec2 texelY = dFdy(faceTexel);",
         "    // What near terrain draws is left to it.",
         "    bool inside = nearHolds(fromOrigin);",
         "    if (inside && imaged == 0) {",
@@ -528,10 +548,18 @@ final class DistantProgram {
         "    // The surface: its image near the join, fading to its flat color, which is the image's mean.",
         "    vec3 albedo = faceAlbedo;",
         "    // A side face carries the material at its top, whatever it crosses below: only its top",
-        "    // block shows that image, or a cliff would repeat its turf all the way down.",
-        "    if (faceLayer >= 0.0 && fogDistance < detailEnd && faceBelow <= 1.0) {",
+        "    // block shows that image, or a cliff would repeat its turf all the way down. A leaf run is one",
+        "    // material, so a cut-out leaf face shows its image down its whole height.",
+        "    if (faceLayer >= 0.0 && fogDistance < detailEnd && (faceBelow <= 1.0 || cutout == 1)) {",
         "        float shown = 1.0 - smoothstep(detailStart, detailEnd, fogDistance);",
-        "        albedo = mix(faceAlbedo, texture(images, vec3(faceTexel, faceLayer)).rgb * faceTint, shown);",
+        "        vec4 sampled = textureGrad(images, vec3(faceTexel, faceLayer), texelX, texelY);",
+        "        // The cut-out: a leaf's clear texels dropped as near terrain's alpha test drops them,",
+        "        // easing off with the image toward the flat color. A dropped texel writes nothing, on",
+        "        // either path.",
+        "        if (cutout == 1 && mix(1.0, sampled.a, shown) <= " + CUTOUT_REFERENCE + ") {",
+        "            discard;",
+        "        }",
+        "        albedo = mix(faceAlbedo, sampled.rgb * faceTint, shown);",
         "    }",
         "    // The last step, which is the forward path's or another's: see FORWARD_OUTPUT.",
         "    finish(albedo, fogDistance);",
@@ -582,6 +610,7 @@ final class DistantProgram {
      */
     private int fadeFrame;
     private int fadeFrameLocation;
+    private int cutoutLocation;
     /** Whether the draw under way writes the targets for shading and not the frame. */
     private boolean targets;
     private int vertexArray;
@@ -609,6 +638,19 @@ final class DistantProgram {
     void layers(int which) {
         layers = which;
     }
+
+    private boolean leavesCut;
+
+    /** Whether the next draws cut level 0's leaves out against their images near the join. */
+    void leaves(boolean cut) {
+        leavesCut = cut;
+    }
+
+    /**
+     * Nearest texel within a level and linear between levels, as the game samples its block
+     * texture: the leaf layer reads the images through it while its leaves are cut out.
+     */
+    private int leafSampler;
 
     private boolean imaged = DistantSettings.DETAIL;
 
@@ -772,6 +814,11 @@ final class DistantProgram {
                 continue;
             }
             boolean blended = layer == TileDraws.WATER && blendWater;
+            boolean cut = layer == TileDraws.CUTOUT && leavesCut;
+            GL20.glUniform1i(cutoutLocation, cut ? 1 : 0);
+            if (cut) {
+                GL33.glBindSampler(IMAGES_UNIT, leafSampler);
+            }
             int sourceColor = 0;
             int targetColor = 0;
             int sourceAlpha = 0;
@@ -800,6 +847,9 @@ final class DistantProgram {
             if (blended) {
                 GL14.glBlendFuncSeparate(sourceColor, targetColor, sourceAlpha, targetAlpha);
                 GL11.glDisable(GL11.GL_BLEND);
+            }
+            if (cut) {
+                GL33.glBindSampler(IMAGES_UNIT, 0);
             }
         }
         if (wasBlending) {
@@ -860,6 +910,11 @@ final class DistantProgram {
         locate(program);
         // No vertex attributes: every vertex comes from the page.
         vertexArray = GL45.glCreateVertexArrays();
+        leafSampler = GL45.glCreateSamplers();
+        GL33.glSamplerParameteri(leafSampler, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_LINEAR);
+        GL33.glSamplerParameteri(leafSampler, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GL33.glSamplerParameteri(leafSampler, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+        GL33.glSamplerParameteri(leafSampler, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
         commandBuffer = GL45.glCreateBuffers();
         recordBuffer = GL45.glCreateBuffers();
     }
@@ -895,6 +950,7 @@ final class DistantProgram {
         joinBandLocation = GL20.glGetUniformLocation(program, "joinBand");
         joinOriginLocation = GL20.glGetUniformLocation(program, "joinOrigin");
         fadeFrameLocation = GL20.glGetUniformLocation(program, "fadeFrame");
+        cutoutLocation = GL20.glGetUniformLocation(program, "cutout");
     }
 
     /** The uniforms' places as they stand, to put back after the other program has drawn. */
@@ -904,7 +960,7 @@ final class DistantProgram {
             imageLayersLocation, imagedLocation, imagesLocation, detailStartLocation, detailEndLocation, coverLocation,
             coverSideLocation, coverMinimumLocation, holesLocation, bandWidthLocation, levelCountLocation,
             crossfadeLocation, shownMaskLocation, maskWordsLocation, acrossTilesLocation, squareOriginLocation,
-            joinBandLocation, joinOriginLocation, fadeFrameLocation};
+            joinBandLocation, joinOriginLocation, fadeFrameLocation, cutoutLocation};
     }
 
     private void locations(int[] kept) {
@@ -937,7 +993,8 @@ final class DistantProgram {
         squareOriginLocation = kept[i++];
         joinBandLocation = kept[i++];
         joinOriginLocation = kept[i++];
-        fadeFrameLocation = kept[i];
+        fadeFrameLocation = kept[i++];
+        cutoutLocation = kept[i];
     }
 
     private static int compile(int type, String source) {
