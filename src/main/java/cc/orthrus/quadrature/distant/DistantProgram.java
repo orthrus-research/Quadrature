@@ -391,8 +391,9 @@ final class DistantProgram {
         "uniform int crossfade;",
         "uniform int coverSide;",
         "uniform vec2 coverMinimum;",
-        "// The view's origin and the eye, in blocks of height: the draw's heights are from the origin.",
-        "uniform vec2 coverHeights;",
+        "// The view's origin and the eye, in blocks of height: the draw's heights are from the origin;",
+        "// and 1 where the eye lies under the ground of its own column (CoverageMap.underground), else 0.",
+        "uniform vec3 coverHeights;",
         "uniform float detailStart;",
         "uniform float detailEnd;",
         "in vec3 fromOrigin;",
@@ -448,8 +449,8 @@ final class DistantProgram {
         "    return ((shownMask[level * maskWords + (bit >> 5)] >> uint(bit & 31)) & 1u) != 0u;",
         "}",
         "// Whether near terrain draws a place, and why: 0 not, 1 a column whose surface it has meshed or",
-        "// the box, 2 under a known surface band (CoverageMap.held). With its coverage map, over the",
-        "// heights its cubes span; without it, the box of cubes it meshes.",
+        "// the box, 2 under a known surface band from an eye under the ground (CoverageMap.held). With its",
+        "// coverage map, over the heights its cubes span; without it, the box of cubes it meshes.",
         "int nearHeld(vec3 place) {",
         "    if (coverSide > 0) {",
         "        if (place.y < nearMinimum.y || place.y >= nearMaximum.y) {",
@@ -464,8 +465,8 @@ final class DistantProgram {
         "            return 1;",
         "        }",
         "        float floorAt = float(known.y) * 16.0;",
-        "        return (known.x == 2 || known.x == 1) && known.y != -32768 && place.y + coverHeights.x < floorAt",
-        "            && coverHeights.y < floorAt ? 2 : 0;",
+        "        return coverHeights.z > 0.5 && (known.x == 2 || known.x == 1) && known.y != -32768",
+        "            && place.y + coverHeights.x < floorAt && coverHeights.y < floorAt ? 2 : 0;",
         "    }",
         "    return all(greaterThanEqual(place, nearMinimum)) && all(lessThan(place, nearMaximum)) ? 1 : 0;",
         "}",
@@ -758,7 +759,7 @@ final class DistantProgram {
         GL20.glUniform1i(coverLocation, COVER_UNIT);
         GL20.glUniform1i(coverSideLocation, cover.side());
         GL20.glUniform2f(coverMinimumLocation, coverX, coverZ);
-        GL20.glUniform2f(coverHeightsLocation, cover.originY(), cover.eyeY());
+        GL20.glUniform3f(coverHeightsLocation, cover.originY(), cover.eyeY(), cover.underground() ? 1f : 0f);
         GL20.glUniform1i(crossfadeLocation, holes == null ? 0 : 1);
         GL20.glUniform1i(levelCountLocation, levels);
         GL20.glUniform1i(fadeFrameLocation, fadeFrame);

@@ -3412,8 +3412,9 @@ the whole screen every 4 ticks, 100 frames; the tour's capture follows at the fa
 - **It opened distant columns into caves**, which the box had kept out: from a cave, the surface band above is not
   meshed, the column read as waiting, and distant terrain drew every height of it, the whole view a column's side
   (run 498). Near terrain now also holds what lies under a known surface band where the band waits or lies outside
-  its box (`CoverageMap.held`, read by the draw from a second channel of the map's texture); ground near terrain has
-  not meshed is still distant terrain's.
+  its box, from an eye under the ground of its own column (`CoverageMap.held`, `underground`; read by the draw from a
+  second channel of the map's texture; the eye's part since 28.3); ground near terrain has not meshed is still
+  distant terrain's.
 - **The view at the flight's end repeats.** Two runs of the flight under the box rule ended on views 15 pixels
   apart, and the settled view before it 1 pixel apart (run 475).
 - **Tiles arriving in view.** As the rings moved with the flight, up to 146 wanted tiles were not yet stored at once
@@ -3478,8 +3479,8 @@ Changed in Quadrature by these runs, each with tests where its rule is in `core`
 - Distant terrain lets every tile go and deletes its arena's pages from the client tick when no world is open or the
   open world offers no terrain preview.
 - Near terrain's coverage map is the join while distant terrain is drawn, in place of the box of held cubes
-  (`CoverageMap.wanted`); it holds what lies under a known surface band from below the band (`CoverageMap.held`),
-  read by the draw in world heights.
+  (`CoverageMap.wanted`); it holds what lies under a known surface band from below the band, for an eye under the
+  ground of its own column (`CoverageMap.held`, `underground`), read by the draw in world heights.
 - The shared fog knows the game's world fog by its shape (`WorldFog`), so it replaces it whatever the far plane.
 - Three diagnostics for tours: `quadrature.test.rejoin` (with the server's entry), `quadrature.test.screenShots`
   and `quadrature.test.flight`.

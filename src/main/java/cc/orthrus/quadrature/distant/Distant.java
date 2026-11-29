@@ -1209,8 +1209,8 @@ final class Distant {
         nearBox[5] = (float) (boxMaxZ - view.originZ());
         double eyeX = view.originX();
         double eyeY = view.originY() + Minecraft.getMinecraft().getRenderViewEntity().getEyeHeight();
-        cover.heights(view.originY(), eyeY);
         double eyeZ = view.originZ();
+        cover.heights(view.originY(), eyeY, covered != null && covered.underground(eyeX, eyeY, eyeZ));
         float[] band = DistantHook.joinBand();
         joinPasses++;
         if (band == null) {

@@ -273,13 +273,15 @@ final class ScreenProbe {
             return;
         }
         int side = coverage.side();
+        boolean underground = coverage.underground(cameraX, cameraY, cameraZ);
         long firstX = (coverage.originCubeX() - (side - 1) / 2) * 16L;
         long firstZ = (coverage.originCubeZ() - (side - 1) / 2) * 16L;
         StringBuilder out = new StringBuilder(String.format(Locale.ROOT, "Screen probe, coverage map under the "
                 + "points: %d columns a side from block %d %d, generation %d, eye at %.2f %.2f %.2f, the eye's column "
-                + "%s with its band from cube %s", side, firstX, firstZ, coverage.generation(), cameraX, cameraY,
+                + "%s with its band from cube %s, %s", side, firstX, firstZ, coverage.generation(), cameraX, cameraY,
             cameraZ, STATES[coverage.state((int) Math.floor(cameraX) >> 4, (int) Math.floor(cameraZ) >> 4)],
-            band(coverage.floorCubeY((int) Math.floor(cameraX) >> 4, (int) Math.floor(cameraZ) >> 4))));
+            band(coverage.floorCubeY((int) Math.floor(cameraX) >> 4, (int) Math.floor(cameraZ) >> 4)),
+            underground ? "the eye under the ground" : "the eye not under the ground"));
         for (int i = 0; i < POINTS.length; i += 2) {
             float ndcX = POINTS[i] / captureWidth * 2 - 1;
             float ndcY = 1 - POINTS[i + 1] / captureHeight * 2;
@@ -330,8 +332,8 @@ final class ScreenProbe {
                 double leaveY = cameraY + direction[1] * leave;
                 byte state = coverage.state(columnX, columnZ);
                 int floor = coverage.floorCubeY(columnX, columnZ);
-                boolean heldIn = CoverageMap.held(state, floor, enterY, cameraY);
-                boolean heldOut = CoverageMap.held(state, floor, leaveY, cameraY);
+                boolean heldIn = CoverageMap.held(state, floor, enterY, cameraY, underground);
+                boolean heldOut = CoverageMap.held(state, floor, leaveY, cameraY, underground);
                 heldCount += heldIn || heldOut ? 1 : 0;
                 out.append(String.format(Locale.ROOT, "%n    column %d %d, %.0f blocks: %s, band from cube %s, ray at "
                         + "y %.1f to %.1f, held %s", columnX, columnZ, t, STATES[state], band(floor), enterY, leaveY,

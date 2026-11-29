@@ -1211,7 +1211,7 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   `core/src/main/java/cc/orthrus/quadrature/core/platform/FlightOrder.java`;
   `src/main/java/cc/orthrus/quadrature/distant/LeaveWatch.java`, `DistantArena.dispose`, `Distant.left`,
   `Distant.withoutPreview`; `core/src/main/java/cc/orthrus/quadrature/core/terrain/CoverageMap.java` (`wanted`,
-  `held`, `floors`), `DistantCover.java`, `DistantProgram` (`nearHolds`); `core/.../core/lod/WorldFog.java`,
+  `held`, `underground`, `floors`), `DistantCover.java`, `DistantProgram` (`nearHolds`); `core/.../core/lod/WorldFog.java`,
   `DistantHook.fog`
 - Source: original. Facts used: Minecraft 1.12.2 and Forge, their public interfaces as behavior: the disconnection
   screen the client opens when the server closes the connection, `GuiConnecting` to join a server by host and port,
@@ -1222,7 +1222,8 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   flight as one fixed step a tick set at the tick's end, so the frames between ticks interpolate it; on a world left
   with no world in its place or no preview offered, every distant tile let go and the arena's pages deleted from the
   client tick; near terrain's coverage map as the join while distant terrain draws, holding a column under a known
-  surface band from below it; the game's world fog known by its shape (linear from three quarters of its end), as the
+  surface band from below it when the eye lies under the ground of its own column (below its band), and not from the
+  open air beside a taller hill; the game's world fog known by its shape (linear from three quarters of its end), as the
   game's own fog setup and Cubature's vertical view distance make it, read as behavior.
 - Not taken: any change to what is drawn. No code from another renderer.
 - Added: 2026-11-28

@@ -12,7 +12,8 @@ import java.nio.ShortBuffer;
  * Near terrain's coverage map as the distant draw reads it: two shorts a chunk column, the column's
  * state and the lowest cube of its surface band, in a small texture written again whenever the map's
  * generation moves. A fragment looks its column up and gives way where near terrain holds the place
- * ({@link CoverageMap#held}): over a column whose surface is meshed, and under a known surface band.
+ * ({@link CoverageMap#held}): over a column whose surface is meshed, and under a known surface band from
+ * an eye under the ground.
  *
  * <p>Client thread only.
  */
@@ -26,14 +27,18 @@ final class DistantCover {
     private ShortBuffer texels;
     private float originY;
     private float eyeY;
+    private boolean underground;
 
     /**
-     * The heights the draw needs to read a band's floor, in blocks: the view's origin, from which the
-     * draw's heights are measured, and the eye. Once a pass, before the draw.
+     * What the draw needs to read a band's floor: the view's origin, from which the draw's heights are
+     * measured, and the eye, in blocks, and whether the eye lies under the ground of its own column
+     * ({@link CoverageMap#underground}), without which nothing under a band is held. Once a pass, before
+     * the draw.
      */
-    void heights(double originY, double eyeY) {
+    void heights(double originY, double eyeY, boolean underground) {
         this.originY = (float) originY;
         this.eyeY = (float) eyeY;
+        this.underground = underground;
     }
 
     float originY() {
@@ -42,6 +47,10 @@ final class DistantCover {
 
     float eyeY() {
         return eyeY;
+    }
+
+    boolean underground() {
+        return underground;
     }
 
     /**
