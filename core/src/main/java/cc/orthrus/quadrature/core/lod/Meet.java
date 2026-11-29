@@ -73,6 +73,8 @@ public final class Meet {
     /** Tiles that do not meet their ground and stay only because they were shown already. */
     private final HashSet<Long> stayed = new HashSet<>();
     private Tiles tiles;
+    /** The coarser tile that met and drew the ground a side failed against, or -1. */
+    private long offender = -1;
     private int heldBack;
     private int aloneSides;
 
@@ -129,12 +131,26 @@ public final class Meet {
         while (!asked.isEmpty()) {
             long key = asked.poll();
             queued.remove(key);
-            if (met.contains(key) && !meets(key) && (backed(key) || drawnUnder(key))) {
-                if (tiles.shown(key)) {
-                    stayed.add(key);
+            if (!met.contains(key)) {
+                continue;
+            }
+            offender = -1;
+            if (meets(key)) {
+                continue;
+            }
+            if (tiles.shown(key)) {
+                // A shown tile stays; a coarser tile beside it that has just met gives way instead, if
+                // its place is drawn without it.
+                long coarse = offender;
+                if (coarse != -1 && met.contains(coarse) && !tiles.shown(coarse)
+                        && (backed(coarse) || drawnUnder(coarse))) {
+                    takeOut(coarse);
+                    ask(key);
                 } else {
-                    takeOut(key);
+                    stayed.add(key);
                 }
+            } else if (backed(key) || drawnUnder(key)) {
+                takeOut(key);
             }
         }
         // A tile that failed while others still met may meet once they are taken out.
@@ -333,6 +349,7 @@ public final class Meet {
         for (long over = key; TileKey.level(over) + 1 < levels;) {
             over = TileKey.parent(over);
             if (TileKey.level(over) > limit && met.contains(over)) {
+                offender = over;
                 return false;
             }
             if (tiles.kept(over)) {
