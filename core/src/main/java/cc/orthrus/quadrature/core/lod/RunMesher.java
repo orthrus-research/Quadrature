@@ -37,7 +37,8 @@ import java.util.Arrays;
  *       beside it, and none where they are covered too. A side face takes it at its top.
  *   <li><b>Occlusion</b> at each corner of a top or side face counts the opaque cells that close
  *       it in: the two beside the corner and the one diagonal to it, 3 when both sides are
- *       closed.
+ *       closed. Tops may be meshed without it ({@link #topOcclusion}): then they carry none and
+ *       join along both axes.
  * </ul>
  *
  * <p>Not safe for use from more than one thread; each thread that meshes has its own. Allocates
@@ -52,6 +53,7 @@ public final class RunMesher {
 
     private boolean exposure;
     private boolean closed = true;
+    private boolean topOcclusion = true;
 
     // Stretches of space of the tile's columns.
     private final int[] spaceStart = new int[RunTile.COLUMNS + 1];
@@ -79,6 +81,16 @@ public final class RunMesher {
     /** Whether the tile's outer sides are closed with skirt faces. On at first. */
     public RunMesher closed(boolean on) {
         closed = on;
+        return this;
+    }
+
+    /**
+     * Whether top faces carry occlusion. On at first. Off, every top's corners are open, so tops of
+     * one layer, material, height and light join along both axes: fewer faces where a cell is wider
+     * than the effect is (DISTANT 29). Side faces keep theirs either way.
+     */
+    public RunMesher topOcclusion(boolean on) {
+        topOcclusion = on;
         return this;
     }
 
@@ -354,7 +366,7 @@ public final class RunMesher {
             tops = Arrays.copyOf(tops, topCount * 2);
         }
         long key = (long) layer << 37 | (long) material << 24 | (long) (y - tile.floorY()) << 12
-                | (long) light(c, y) << 8 | topOcclusion(c, y);
+                | (long) light(c, y) << 8 | (topOcclusion ? topOcclusion(c, y) : 0);
         tops[topCount++] = key << 12 | z << 6 | x;
         mesh.topCell();
         mesh.span(y, y);

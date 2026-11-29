@@ -247,7 +247,7 @@ reopened.
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Measured; bar set (DISTANT 27.5): at the cap nothing added to the median and at most 1.0 ms to the 99th percentile; uncapped at most 0.6 ms on the flight's median, 1.5 ms on its 99th percentile, 1.0 ms on the arrival's and 2.5 ms on the held view's median; for 1280 by 720, the forward path and reach 384, from runs on a shared desktop |
 | S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Measured (DISTANT 27.4): 67 MiB of video memory allocated, 101 MiB with far shadows' reserve, against its 512 MiB line; 232 MiB of live heap at the held view, of the 256 MiB provisional line for all of Quadrature, which is to be revised |
-| S10 | Reach and quality settings tied to the tier benchmark | Reach only |
+| S10 | Reach and quality settings tied to the tier benchmark | Reach and quality (P4-B5, DISTANT 29) |
 | S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Not run |
 
 **Lighting (D30, D31).** What gameplay or the server reads is Cubature's; Quadrature produces every shadow and ray
@@ -326,6 +326,13 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   over it, and 105 pixels of water over water in the river views are gone. On the shaded path with the version 5
   stage near water shows, with the same checks passed (Workbench ledger runs 469, 470 and 474). Step 5, the set in
   the shader's form, waits on the shader thread.
+- *P4-B5, done:* DISTANT 29. The tier benchmark sets distant terrain's reach and quality: level 0's tops alone
+  carry occlusion on LOW and MEDIUM, every level's on HIGH and MAX; level 0's images, the crossfade, fill tiles,
+  arrival and the client thread's budgets are the same on every tier. Benchmark version 7 prices each tier at the faces
+  its settings draw and counts distant terrain's arena pages; a result of another version is not applied at startup.
+  On the first-launch path the benchmark's tiers set `quadrature.distant.reach` and `.occludedTops` at the next launch,
+  and distant terrain meshed MEDIUM's tops (its reach, 384, is also the default) (Workbench ledger runs 479 to 481, 483 to 485, 493, 497, 499, 503, 504 and 506). GPU times did not repeat between sessions on
+  2026-11-28 and 29, so the line of 2026-11-20 is kept; refitting it on a quiet card is open.
 
 ## Capability and tier work
 

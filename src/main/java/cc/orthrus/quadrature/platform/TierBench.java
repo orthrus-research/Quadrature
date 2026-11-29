@@ -16,6 +16,7 @@ import cc.orthrus.quadrature.core.tier.TierCalibration;
 import cc.orthrus.quadrature.core.tier.TierChoice;
 import cc.orthrus.quadrature.core.tier.TierGroup;
 import cc.orthrus.quadrature.core.tier.TierSelection;
+import cc.orthrus.quadrature.core.tier.TierSettings;
 import cc.orthrus.quadrature.core.tier.TerrainSettle;
 import cc.orthrus.quadrature.core.terrain.SearchEdge;
 import cc.orthrus.quadrature.core.view.View;
@@ -424,6 +425,8 @@ public final class TierBench {
                 outcome.dlssOffered() ? "leaves" : "leaves no", fixed(outcome.dlssFit()));
             store(result, outcome);
             adopt(outcome.speed(), outcome.memory(), "benchmark run " + runs);
+            Quadrature.LOGGER.info("Tier benchmark run {}: from the next launch on the first-launch path the tiers set {}.",
+                runs, TierSettings.properties(choice, outcome.scales()));
         } else {
             Quadrature.LOGGER.info("Tier benchmark run {}: the calibration is not measured; no tier is chosen ({} MiB available).",
                 runs, Math.round(available));

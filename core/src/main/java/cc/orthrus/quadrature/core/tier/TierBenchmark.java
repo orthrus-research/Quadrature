@@ -17,9 +17,10 @@ public final class TierBenchmark {
      * on the walk that reads no coarser bits, against a reference scaled to it; 3, nothing timed before the light
      * scene's copy has caught up, and a run whose trace stands far from the other probes chooses nothing; 4, a tier
      * renders below the output only where that costs less than drawing natively; 5, distant terrain counted; 6, its
-     * faces at each reach measured at two places.
+     * faces at each reach measured at two places; 7, distant terrain's quality set by the tiers beside its reach, each
+     * tier's faces and memory measured with its own settings.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
 
     /** The bandwidth kernel's small working set: past the last-level cache of Turing and Ampere, inside Ada's. */
     public static final long SMALL_BYTES = 8L << 20;

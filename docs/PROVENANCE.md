@@ -1141,6 +1141,19 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   ones with its content into another). No code from another renderer.
 - Added: 2026-11-21
 
+### Distant tops meshed without occlusion past a level, and images timed by alternate frames
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunMesher.java` (`topOcclusion(boolean)`),
+  `src/main/java/cc/orthrus/quadrature/distant/DistantSettings.java` (`OCCLUDED_TOPS`, `imaged`),
+  `DistantWorkers.java`, `Distant.java` (the report's timing by kind of frame)
+- Source: original; the rule for joining tops is the corner occlusion record's (Lysenko, 2013): faces join only where
+  their corners agree, so tops that carry none join along both axes. The interleaving of conditions frame by frame by
+  a mix of the frame's number is the project's own measuring rule (splitmix64's finalizer, Steele, Lea and Flood,
+  "Fast splittable pseudorandom number generators", OOPSLA 2014).
+- Taken: the joining rule as above, applied per level from a setting.
+- Not taken: occlusion computed in the fragment stage from a tile's heights (DISTANT 6), which would keep the shading
+  without the faces. No code from another renderer.
+- Added: 2026-11-28
+
 ### Distant materials uploaded a layer at a time
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/MaterialTable.java` (`halve`, `IMAGE_LEVELS`),
   `src/main/java/cc/orthrus/quadrature/distant/DistantMaterials.java` (`image`, `upload`, `COLORED_A_FRAME`)

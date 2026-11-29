@@ -32,6 +32,15 @@ public record StoredTiers(int benchmark, String key, String gpu, String driver, 
         return stored == null || !stored.key.equals(key);
     }
 
+    /**
+     * Whether a stored result's tiers may be applied at startup: only a result of this benchmark version, since another
+     * version priced its tiers by another calibration and its tiers set other values. A result of another version is
+     * measured again when the first screen opens, and nothing of it applies meanwhile.
+     */
+    public static boolean appliesAtStartup(StoredTiers stored) {
+        return stored != null && stored.benchmark == TierBenchmark.VERSION;
+    }
+
     /** The speed tier chosen last on this GPU, for the band; null on another GPU or with nothing stored. */
     public static Tier previousSpeed(StoredTiers stored, String gpu) {
         return stored != null && stored.gpu.equals(gpu) ? stored.speed : null;

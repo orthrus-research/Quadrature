@@ -1,6 +1,7 @@
 package cc.orthrus.quadrature.asm;
 
 import cc.orthrus.quadrature.core.tier.StoredTiers;
+import cc.orthrus.quadrature.core.tier.TierBenchmark;
 import cc.orthrus.quadrature.core.tier.Tier;
 import cc.orthrus.quadrature.core.tier.TierChoice;
 import cc.orthrus.quadrature.core.tier.TierGroup;
@@ -20,8 +21,9 @@ import java.util.Map;
  * ({@code -Dquadrature.tierBench.firstLaunch=true}): the parts they set read their settings once, when they start,
  * and the scaler starts with the game's first framebuffer, before any mod event. The tiers are those chosen last; the
  * benchmark checks the GPU and driver when the first screen opens and, where they changed, runs again, and its tiers
- * apply from the next launch. A setting given on the command line stands over the tier's, as does the player's tier for a
- * group ({@code quadrature.tier.<group>}, or the stored file's override lines).
+ * apply from the next launch. A result stored by another version of the benchmark is not applied: its tiers were priced
+ * by another calibration and set other values. A setting given on the command line stands over the tier's, as does the
+ * player's tier for a group ({@code quadrature.tier.<group>}, or the stored file's override lines).
  */
 final class TierStartup {
 
@@ -45,6 +47,13 @@ final class TierStartup {
             stored = StoredTiers.parse(Files.readAllBytes(source));
         } catch (Exception e) {
             LOGGER.warn("Tiers at startup: {} could not be read; the parts start with their own settings.", FILE, e);
+            return;
+        }
+        if (stored == null || !StoredTiers.appliesAtStartup(stored)) {
+            LOGGER.info("Tiers at startup: {}; nothing applied, the parts start with their own settings, and the "
+                    + "benchmark runs again when the first screen opens.", stored == null ? FILE + " holds no result"
+                    : "the stored result is of benchmark version " + stored.benchmark() + ", this is version "
+                        + TierBenchmark.VERSION);
             return;
         }
         Map<TierGroup, Tier> overrides = new EnumMap<>(TierGroup.class);

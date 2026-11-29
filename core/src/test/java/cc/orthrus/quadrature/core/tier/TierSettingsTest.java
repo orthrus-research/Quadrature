@@ -17,19 +17,22 @@ class TierSettingsTest {
         assertEquals("true", low.get("quadrature.taa"));
         assertEquals("0.67", low.get("quadrature.scale"));
         assertEquals("256", low.get("quadrature.distant.reach"));
+        assertEquals("1", low.get("quadrature.distant.occludedTops"));
         assertEquals("false", low.get("quadrature.shadow.near"));
         Map<String, String> high = TierSettings.properties(TierChoice.choose(Tier.HIGH, Tier.MAX, Map.of()), null);
         assertEquals("true", high.get("quadrature.taa"));
         assertFalse(high.containsKey("quadrature.scale"), "HIGH draws at the output's resolution");
         assertEquals("512", high.get("quadrature.distant.reach"));
+        assertEquals("7", high.get("quadrature.distant.occludedTops"));
         assertEquals("true", high.get("quadrature.shadow.near"));
     }
 
     @Test
     void theMemoryTierHoldsDownTheGroupsThatHoldMemory() {
-        // Speed MAX, memory MEDIUM: the reach and the light's layers hold memory and take MEDIUM's values.
+        // Speed MAX, memory MEDIUM: distant terrain and the light's layers hold memory and take MEDIUM's values.
         Map<String, String> chosen = TierSettings.properties(TierChoice.choose(Tier.MAX, Tier.MEDIUM, Map.of()), null);
         assertEquals("384", chosen.get("quadrature.distant.reach"));
+        assertEquals("1", chosen.get("quadrature.distant.occludedTops"));
         assertEquals("false", chosen.get("quadrature.shadow.near"));
         assertFalse(chosen.containsKey("quadrature.scale"));
     }

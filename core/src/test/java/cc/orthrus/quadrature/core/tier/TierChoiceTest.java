@@ -13,7 +13,7 @@ final class TierChoiceTest {
     void groupsThatHoldMemoryTakeTheLowerTierAndTheRestTheSpeedTier() {
         Map<TierGroup, Tier> chosen = TierChoice.choose(Tier.MAX, Tier.MEDIUM, Map.of());
         assertEquals(Tier.MEDIUM, chosen.get(TierGroup.NEAR_TERRAIN));
-        assertEquals(Tier.MEDIUM, chosen.get(TierGroup.DISTANT_REACH));
+        assertEquals(Tier.MEDIUM, chosen.get(TierGroup.DISTANT_TERRAIN));
         assertEquals(Tier.MEDIUM, chosen.get(TierGroup.LIGHT_DEPTH));
         assertEquals(Tier.MAX, chosen.get(TierGroup.RENDER_SCALE));
         assertEquals(Tier.MAX, chosen.get(TierGroup.INDIRECT_LIGHT));
@@ -42,5 +42,8 @@ final class TierChoiceTest {
         assertNull(Tier.parse(null));
         assertEquals(TierGroup.LIGHT_DEPTH, TierGroup.byKey("lightDepth"));
         assertNull(TierGroup.byKey("lightdepth"));
+        // The distant group's earlier key still names it, so a stored override of it is kept.
+        assertEquals(TierGroup.DISTANT_TERRAIN, TierGroup.byKey("distantReach"));
+        assertEquals(TierGroup.DISTANT_TERRAIN, TierGroup.byKey("distantTerrain"));
     }
 }

@@ -340,7 +340,7 @@ final class DistantWorkers {
                 holds = Math.max(holds, build.patch.version());
             }
             long sampled = System.nanoTime();
-            own.mesher.mesh(meshed, own.mesh);
+            own.mesher.topOcclusion(level < DistantSettings.OCCLUDED_TOPS).mesh(meshed, own.mesh);
             BuiltTile result = spare.poll();
             if (result == null) {
                 result = new BuiltTile();

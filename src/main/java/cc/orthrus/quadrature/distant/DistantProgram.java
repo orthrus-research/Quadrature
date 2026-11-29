@@ -610,6 +610,13 @@ final class DistantProgram {
         layers = which;
     }
 
+    private boolean imaged = DistantSettings.DETAIL;
+
+    /** Whether the next draws give level 0's faces their images near the join, or flat colors. */
+    void images(boolean on) {
+        imaged = on;
+    }
+
     /**
      * Draws a frame's list: its three layers in turn, each with one indirect draw for each page that
      * has commands in it.
@@ -681,7 +688,7 @@ final class DistantProgram {
         GL20.glUniformMatrix4fv(modelViewLocation, false, modelView);
         GL20.glUniform1i(debugModeLocation, DistantSettings.DEBUG);
         GL20.glUniform1i(fogModeLocation, fogMode());
-        GL20.glUniform1i(imageLayersLocation, DistantSettings.DETAIL ? materials.imageLayers() : 0);
+        GL20.glUniform1i(imageLayersLocation, imaged ? materials.imageLayers() : 0);
         GL20.glUniform1i(imagesLocation, IMAGES_UNIT);
         GL20.glUniform1f(detailStartLocation, fade[0]);
         GL20.glUniform1f(detailEndLocation, fade[1]);

@@ -35,11 +35,35 @@ final class DistantSettings {
         number("quadrature.distant.fogEnd", (float) cc.orthrus.quadrature.core.lod.FarEdge.least(REACH, LEVELS)));
 
     /**
+     * {@code quadrature.distant.occludedTops}: how many levels, from level 0, mesh their top faces
+     * with occlusion; coarser levels' tops carry none and join along both axes, which takes faces
+     * off where a cell is wider than the effect (DISTANT 29). By default every level. A tier sets it.
+     */
+    static final int OCCLUDED_TOPS = Math.max(0, Integer.getInteger("quadrature.distant.occludedTops", LEVELS));
+
+    /**
      * {@code quadrature.distant.detail}: {@code images} (the default) draws level 0's faces with
      * their materials' images near the join; {@code flat} draws flat colors everywhere, as the
-     * first four runs did.
+     * first four runs did; {@code alternate}, a measurement, draws images on the frames a mix of
+     * the frame's number chooses and flat colors on the rest, and times the two apart.
      */
     static final boolean DETAIL = !"flat".equals(System.getProperty("quadrature.distant.detail", "images"));
+
+    /** Whether {@code quadrature.distant.detail} is {@code alternate}. */
+    static final boolean DETAIL_ALTERNATE = "alternate".equals(System.getProperty("quadrature.distant.detail"));
+
+    /** Whether a frame draws level 0's images: always, never, or under {@code alternate} as a mix of its number chooses. */
+    static boolean imaged(long frame) {
+        return DETAIL && (!DETAIL_ALTERNATE || (mix(frame) & 1L) == 0);
+    }
+
+    /** A frame's number mixed (splitmix64's finalizer, as near terrain's alternating runs mix theirs). */
+    private static long mix(long x) {
+        x += 0x9E3779B97F4A7C15L;
+        x = (x ^ (x >>> 30)) * 0xBF58476D1CE4E5B9L;
+        x = (x ^ (x >>> 27)) * 0x94D049BB133111EBL;
+        return x ^ (x >>> 31);
+    }
 
     /**
      * {@code quadrature.distant.detailStart}: up to this distance from the eye, in blocks, a level 0
