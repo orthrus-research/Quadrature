@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.multiplayer.GuiConnecting;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -28,6 +29,7 @@ public final class Rejoin {
 
     private String host;
     private int port;
+    private ServerData entry;
     private long shownAt = -1;
     private int joined;
 
@@ -44,6 +46,11 @@ public final class Rejoin {
             if (address instanceof InetSocketAddress) {
                 host = ((InetSocketAddress) address).getHostString();
                 port = ((InetSocketAddress) address).getPort();
+            }
+            // The server's entry where the game has one: joined again with it, as from the server list, what
+            // is kept per server (distant terrain's tile store) is found again.
+            if (minecraft.getCurrentServerData() != null) {
+                entry = minecraft.getCurrentServerData();
             }
         }
         if (!(minecraft.currentScreen instanceof GuiDisconnected) || minecraft.world != null) {
@@ -66,6 +73,7 @@ public final class Rejoin {
         joined++;
         shownAt = -1;
         Quadrature.LOGGER.info("Rejoin: joining {}:{} again.", host, port);
-        minecraft.displayGuiScreen(new GuiConnecting(new GuiMainMenu(), minecraft, host, port));
+        minecraft.displayGuiScreen(entry != null ? new GuiConnecting(new GuiMainMenu(), minecraft, entry)
+            : new GuiConnecting(new GuiMainMenu(), minecraft, host, port));
     }
 }
