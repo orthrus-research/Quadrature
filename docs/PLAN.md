@@ -344,11 +344,12 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
 - *S6, leaves as cutout, built and measured:* DISTANT 30. Level 0's leaf faces within the images' reach are cut out
   against leaf images whose smaller copies take the game's alpha, with near terrain's reference and filtering; coarser
   levels stay solid, where a cut-out drops nothing. On the forest views from above, against solid on one instance and
-  world, the picture changes on 0.02% of pixels at 1280 by 720 and 0.06% at 2560 by 1440, in distant crowns from the join
-  to the images' fade, with no line at the join; against near terrain drawing the same crowns at view
-  distance 24 the cut-out's texel detail is near terrain's (47.8 against 42.2, solid 16.0). Interleaved frames at 2560
-  by 1440 differ by 0.000 ms; crowns' far sides cost 0.5 ms for 0.02% of pixels and are off by default (Workbench ledger
-  runs 515 to 524). No tier setting is needed.
+  world, the picture changes on 0.02% of pixels at 1280 by 720 and 0.06% at 2560 by 1440, in distant crowns from the
+  join to the images' fade, with no line at the join; against near terrain drawing the same crowns at view distance 24
+  the cut-out moves their texel detail a little toward near terrain's (35.2 against 38.3, solid 34.4). Interleaved
+  frames at 2560 by 1440 differ by 0.000 ms; crowns' far sides cost 0.5 ms for 0.02% of pixels and are off by default
+  and on the shaded path with the join's fade the writer audit finds nothing left changed (Workbench ledger runs 515 to
+  525). No tier setting is needed.
 
 ## Capability and tier work
 

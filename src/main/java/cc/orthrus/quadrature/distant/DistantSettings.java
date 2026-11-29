@@ -70,7 +70,8 @@ final class DistantSettings {
      * {@code quadrature.distant.leaves.farSides}: {@code on} also draws, while leaves are cut out, the
      * away-facing leaf faces of level 0's tiles within the images' reach, so that a dropped texel
      * shows a crown's far side and not what lies behind the crown. Off by default: on the forest
-     * tour they added a tenth of the faces and 0.55 ms for no change seen at 1280 by 720 (DISTANT 30).
+     * tour they added a tenth of the faces and half a millisecond, for a picture changed on 0.02% of
+     * its pixels at 1280 by 720 (DISTANT 30).
      */
     static final boolean LEAVES_FAR_SIDES = "on".equals(System.getProperty("quadrature.distant.leaves.farSides", "off"));
 
