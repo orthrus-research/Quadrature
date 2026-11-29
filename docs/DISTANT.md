@@ -3183,7 +3183,28 @@ A result stored by version 6 or earlier is measured again when the first screen 
 is, and is no longer applied at startup meanwhile: its tiers were priced by another calibration and set other values
 (`StoredTiers.appliesAtStartup`).
 
-### 29.4 Open
+### 29.4 Verified on the first-launch path
+
+The branch at bbc9427 (main 0b258f4 merged, with Cubature's dd1614e2 standing in), on one instance kept between three
+launches, `-Dquadrature.tierBench.firstLaunch=true` and no distant setting on the command line, six views of the
+woodland place (Workbench ledger runs 503, 504 and 506):
+
+1. Nothing stored. Startup said so and applied nothing; the benchmark ran at the first still view (its repeats within
+   0.8 to 4.2%, a score of 0.961), chose speed MEDIUM and memory MAX at 1280 by 720 (HIGH's fit 0.97: the light's
+   depth was off, so the light's box was not measured), stored version 7 and logged what the tiers set from the next
+   launch: `quadrature.distant.reach=384` and `quadrature.distant.occludedTops=1` beside the other groups'. Distant
+   terrain ran on its own settings, every level's tops occluded.
+2. The stored file replaced by a version 6 result under version 6's key, its speed tier LOW. Startup: "the stored
+   result is of benchmark version 6, this is version 7; nothing applied"; distant terrain again on its own settings.
+   The benchmark ran again, the stored result being under another key, the same GPU and another benchmark version; the
+   band from LOW gave way to MEDIUM, which fitted by more than the band (1.36), and version 7 was stored.
+3. Startup set `quadrature.taa=true`, `quadrature.scale=0.77`, `quadrature.distant.reach=384`,
+   `quadrature.distant.occludedTops=1` and `quadrature.shadow.near=false` before the game's classes loaded, and kept
+   nothing given on the command line; distant terrain's report named level 0's tops alone as occluded, and its settled
+   windows drew 1,250,500 faces, N4's at the same place, against 1,293,653 in the second launch with every level's
+   tops; the benchmark did not run again but took the stored tiers.
+
+### 29.5 Open
 
 - Refit the line, its fixed part and pixels, on a quiet card: the times of 2026-11-28 and 29 could not separate the per-face and
   per-pixel parts, and a 2560 by 1440 session was not played for the same reason.

@@ -319,6 +319,13 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   over it, and 105 pixels of water over water in the river views are gone. On the shaded path with the version 5
   stage near water shows, with the same checks passed (Workbench ledger runs 469, 470 and 474). Step 5, the set in
   the shader's form, waits on the shader thread.
+- *P4-B5, done:* DISTANT 29. The tier benchmark sets distant terrain's reach and quality: level 0's tops alone
+  carry occlusion on LOW and MEDIUM, every level's on HIGH and MAX; level 0's images, the crossfade, fill tiles,
+  arrival and the client thread's budgets are the same on every tier. Benchmark version 7 prices each tier at the faces
+  its settings draw and counts distant terrain's arena pages; a result of another version is not applied at startup.
+  On the first-launch path the benchmark's tiers set `quadrature.distant.reach` and `.occludedTops` at the next launch
+  and distant terrain draws with them (Workbench ledger runs 479 to 481, 483 to 485, 493, 497, 499, 503, 504 and 506). GPU times did not repeat between sessions on
+  2026-11-28 and 29, so the line of 2026-11-20 is kept; refitting it on a quiet card is open.
 
 ## Capability and tier work
 
