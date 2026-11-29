@@ -309,7 +309,8 @@ The user's answers of 2026-11-25 to the questions D30 left open.
   beyond the view's box.
 - Cubature's light levels 0 to 15 are the picture's base input. Higher tiers add Quadrature's own colored light
   from emitters, traced as rays, for the picture only; what play reads does not change.
-- Distant shadows lean to a height field per tile, confirmed or replaced in P4-R2.
+- Distant shadows read a height field per tile, a word a column with the columns that are not plain kept exact
+  beside it (DISTANT 26), built in Phase 5.
 - Riven adds an emitter kind to the preview's runs, and the edit overlay's patches carry emitters (DISTANT 22).
 - No stage draws a shadow pass. Quadrature publishes the light's depth view and the ray results as stage
   resources.

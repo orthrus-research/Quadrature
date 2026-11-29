@@ -1,10 +1,11 @@
 # Distant terrain
 
-Status: the part with no graphics in it is built and tested, in `core`
+Status: built, and run in a game. The part with no graphics in it is in `core`
 (`cc.orthrus.quadrature.core.lod`): the run tile, the run mesher, the face record, the ring
-selection, the schedule and the draw list. The first frames are written and compile, in
-`cc.orthrus.quadrature.distant` (section 8): sampling, materials, an arena and the draw.
-They have run in a game since (sections 9 to 13, 15, 16.9 and 17): tiles are sampled on Cubature's client
+selection, the schedule with a version for each tile, the draw list, the tile file and the overlay's patches. The
+rest is in `cc.orthrus.quadrature.distant` (section 8): sampling, materials, an arena, the draw, the store on disk
+(section 24) and the overlay of edits the server sends (section 25). In a game (sections 9 to 13, 15 to 17, 21 and
+24 to 29): tiles are sampled on Cubature's client
 preview pool, stored and drawn in the right places; land shows beyond near terrain to the
 horizon under one fog; distant land begins where near land ends with no band of sky; near and
 distant water meet at one level and in one color; on land and over the sea the near box does
@@ -101,11 +102,10 @@ children and whether one tile lies under another.
 
 ## 4. What is not built
 
-- Crossfade between levels, the coverage map that hands columns to near terrain, the light's
-  view of distant tiles, a stage of its own in the frame graph.
+- The light's view of distant tiles: far shadows read a height field per tile (section 26), built in Phase 5. A
+  stage of its own in the frame graph.
 - Images beyond level 0 and below a side face's top block; rotated and mirrored images. Leaves are drawn solid.
 - Detail runs tinting the top under them.
-- The overlay of edited terrain, and with it any use of the exposure rule.
 - Where the world ends: the terrain preview does not say, so a bound is a setting.
 - A coarse level kept for the whole world. Rings alone are selected; ground whose tile has
   not arrived is empty.
