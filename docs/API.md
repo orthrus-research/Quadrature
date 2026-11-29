@@ -56,7 +56,7 @@ terrain, entities and block entities for the cubes it sees.
 | `quadrature.terrain.gameChunks` | unset | `keep` keeps the game's chunk system running beside own terrain; needs Cubature's reference build |
 | `quadrature.terrain.neighbors` | unset | `all` rebuilds a cube on every change of a touching cube, not only where its last build read it |
 | `quadrature.terrain.fade` | `false` | Near terrain gives its pixels up across a band before its edge (`TerrainHook.fadeBand`) |
-| `quadrature.coverage` | `false` | Works out the coverage map of chunk columns (`TerrainHook.coverage()`) |
+| `quadrature.coverage` | `true` with `quadrature.distant=own`, else `false` | Works out the coverage map of chunk columns (`TerrainHook.coverage()`) |
 
 The diagnostics of own terrain (`quadrature.terrain.compare`, `.visibility`, `.draw`, `.pages`, `.storage` and the
 rest) are listed in [VERIFICATION.md](VERIFICATION.md), Diagnostics.
@@ -579,8 +579,9 @@ covers. It replaces Distant Horizons, which stops loading where installed (D29).
 **Inputs and outputs.**
 
 - *In:* the terrain preview, looked for once a frame (`ICubeSource.terrainPreview()`); a new world or a preview
-  that comes or goes lets every tile go. The near box from `ICubeSource.heldBox()`, or near terrain's coverage map
-  where `quadrature.coverage` is on.
+  that comes or goes lets every tile go; a world left with none in its place lets every tile go and deletes the
+  arena's pages from the client tick. Near terrain's coverage map, on by default with distant terrain, or the near
+  box from `ICubeSource.heldBox()` where `quadrature.coverage=false`.
 - *Tiles:* 64 by 64 columns with a ring of one more column, 66 by 66; at level k a cell is `1 << k` blocks wide and
   height stays one block. A face record is 64 bits (position, extent, direction, 13 bits of material, sky light,
   occlusion). Four mesh layers (opaque, cutout, water, skirt), each in six groups by direction.

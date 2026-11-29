@@ -217,4 +217,15 @@ class CoverageMapTest {
         // Another box is not held: it must be filled anew.
         assertFalse(kept.holds(11, 20, -30, across, upward));
     }
+
+    @Test
+    void theMapFollowsDistantTerrainUnlessSetEitherWay() {
+        assertTrue(CoverageMap.wanted(null, "own"));
+        assertFalse(CoverageMap.wanted(null, null));
+        assertFalse(CoverageMap.wanted(null, "off"));
+        assertTrue(CoverageMap.wanted("true", null));
+        assertTrue(CoverageMap.wanted(" TRUE ", "off"));
+        assertFalse(CoverageMap.wanted("false", "own"));
+        assertFalse(CoverageMap.wanted("no", "own"));
+    }
 }

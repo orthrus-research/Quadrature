@@ -849,7 +849,8 @@ holds, or in place of what has not arrived, is told two things.
   through that are not loaded. Only where it came to the edge can anything beyond be
   seen. Where terrain is drawn without a search, nothing is known and everything beyond
   counts as seen. `SearchEdge` in `core`, from `TerrainHook.searchEdge()`.
-- *Coverage*, behind `-Dquadrature.coverage=true`: for every chunk column of the box,
+- *Coverage*, on while distant terrain is drawn and otherwise behind `-Dquadrature.coverage=true`
+  (`-Dquadrature.coverage=false` turns it off): for every chunk column of the box,
   whether its surface is loaded and meshed. `CoverageMap` in `core`, from
   `TerrainHook.coverage()`. The cube source says nothing of where a column's surface is,
   so it is found from what is known of the column's cubes, from the top of the box down:

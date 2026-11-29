@@ -2251,7 +2251,7 @@ Each is a system property, read once, and costs nothing when unset.
 | `quadrature.terrain.write=copy` | A frame's meshes are staged in one buffer and copied into their pages on the GPU |
 | `quadrature.terrain.touch=true` | A page is written once, whole, when it is made |
 | `quadrature.terrain.storage=buffers` | No arena: each layer of each cube has a buffer of its own, drawn with a call of its own |
-| `quadrature.coverage=true` | Works out the coverage map and adds its counts and cost to the terrain summary |
+| `quadrature.coverage=true` | Works out the coverage map and adds its counts and cost to the terrain summary; on by default with `quadrature.distant=own`, where `=false` turns it off and leaves distant terrain the box rule |
 | `quadrature.coverage.check=true` | With coverage: each time the map is brought up to date, fills a second map anew and logs any column that differs; its time is counted in the pass |
 | `quadrature.faces.count=true` | Counts over every cube meshed the quads that are whole faces of a cell |
 | `quadrature.faces.check=true` | With `quadrature.faces=false`: meshes every cube by the walk and by the game's dispatcher and logs any layer that differs |

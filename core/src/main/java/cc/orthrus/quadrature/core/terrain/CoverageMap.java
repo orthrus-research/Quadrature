@@ -27,6 +27,24 @@ package cc.orthrus.quadrature.core.terrain;
  */
 public final class CoverageMap {
 
+    /**
+     * Whether near terrain works the map out, from its two settings: {@code quadrature.coverage}, and
+     * {@code quadrature.distant}, distant terrain's. On while distant terrain is drawn ({@code own}),
+     * which then gives a place up only where the map says near terrain has meshed its column: with the
+     * box of held cubes in its place, ground the server has sent and near terrain has not meshed yet
+     * is drawn by neither, and a viewer in motion sees a pit walled by distant columns ahead of near
+     * terrain (DISTANT 28). Elsewhere off unless {@code true}; {@code false} turns it off either way.
+     *
+     * @param coverage the value of {@code quadrature.coverage}, or null where it is unset
+     * @param distant the value of {@code quadrature.distant}, or null where it is unset
+     */
+    public static boolean wanted(String coverage, String distant) {
+        if (coverage != null) {
+            return "true".equalsIgnoreCase(coverage.trim());
+        }
+        return "own".equals(distant);
+    }
+
     /** A column's state. */
     public static final byte NOT_LOADED = 0;
     public static final byte NO_SURFACE = 1;

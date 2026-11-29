@@ -143,11 +143,12 @@ public final class Terrain
     private static final boolean SCENE = Boolean.getBoolean("quadrature.scene");
     private final LightScene scene = SCENE ? new LightScene() : null;
     /**
-     * Off unless {@code -Dquadrature.coverage=true}: for every chunk column of the box, whether its
-     * surface is loaded and meshed, worked out when what is held changes and no oftener than every
-     * twenty frames.
+     * For every chunk column of the box, whether its surface is loaded and meshed, worked out when
+     * what is held changes and no oftener than every twenty frames. On while distant terrain is drawn,
+     * otherwise off unless {@code -Dquadrature.coverage=true} ({@link CoverageMap#wanted}).
      */
-    private static final boolean COVERAGE = Boolean.getBoolean("quadrature.coverage");
+    private static final boolean COVERAGE = CoverageMap.wanted(System.getProperty("quadrature.coverage"),
+        System.getProperty("quadrature.distant"));
     /**
      * A diagnostic, off unless {@code -Dquadrature.faces.count=true}: counts over every cube meshed the
      * quads that a record for a whole face could hold.

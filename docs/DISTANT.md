@@ -397,8 +397,8 @@ the map the rule is by column and the box gives only the heights. It is a box, n
 above and below the vertical reach distant terrain shows. `NearCover` holds the rule, and a test checks it against
 near terrain's (a cube is meshed when its six neighbors are loaded) over whole neighborhoods.
 
-**With near terrain's coverage map** (`-Dquadrature.coverage=true`, which is near terrain's
-switch), the box gives way to what near terrain says it has done. The map holds a state for
+**With near terrain's coverage map**, on by default while distant terrain is drawn since section 28
+(`-Dquadrature.coverage=false` gives the box rule), the box gives way to what near terrain says it has done. The map holds a state for
 every chunk column of its box; distant terrain is left out only over columns whose surface is
 meshed, and shows over those not loaded, with no surface known, or still waiting. Near
 terrain's outermost ring of columns waits for good, since it lacks a neighbor, so distant
