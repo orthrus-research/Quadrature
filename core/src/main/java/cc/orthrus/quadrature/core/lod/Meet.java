@@ -16,21 +16,20 @@ import java.util.HashSet;
  * shows over it as a wall.
  *
  * <p><b>The rule.</b> A stored, wanted tile of level k meets its ground when, along each of its
- * four sides, the ground just beside it is drawn by a tile of level k + 1 or finer, or by no tile
- * at all. A tile that does not meet its ground is not shown, and the coarser tile under it goes on
+ * four sides, the ground just beside it is drawn by a tile of level k - 1 to k + 1, or by no tile
+ * at all. Finer wanted tiles beside it answer for themselves; the bound below is for kept tiles,
+ * which are never held back: a coarse tile arriving beside a kept tile much finer would leave the
+ * kept tile's closed side standing over it. A tile that does not meet its ground is not shown, and the coarser tile under it goes on
  * drawing its place. Whether a tile meets depends on which others do, so the tiles that meet are
  * the largest set of which every member meets with only the others drawing: all stored, wanted
  * tiles are taken as meeting, and those that do not are taken out one at a time until none is
  * left to take.
  *
- * <p><b>No hole.</b> A tile is taken out only while a coarser tile over it is shown or kept, which
- * then draws its place. That stays true as others are taken out: the coarsest such tile is taken
- * out only if one coarser still lies over it, and a kept tile never is. A tile with nothing over it
- * is shown whatever lies beside it.
- *
- * <p>A tile kept past its ring is not held back, being there only to stand in; ground beside it
- * that is coarser by more than a level is what replaces it arriving, and lasts until the kept
- * tile is let go.
+ * <p><b>No hole.</b> A tile is taken out only while its place is drawn without it: by a coarser
+ * tile over it that is shown or kept, or, all of it, by finer tiles under it that are shown or
+ * kept. Each taking out asks that of the tiles as they are then, and a kept tile is never taken
+ * out, so every place drawn stays drawn. A tile whose place nothing else draws is shown whatever
+ * lies beside it.
  *
  * <p>Not safe for use from more than one thread. Holds the last settled set.
  */
@@ -67,6 +66,8 @@ public final class Meet {
     private final HashSet<Long> met = new HashSet<>();
     /** For each tile key, how many of the tiles that meet lie under it, the key itself left out. */
     private final HashMap<Long, Integer> under = new HashMap<>();
+    /** For each tile key, how many kept tiles lie under it, the key itself left out. */
+    private final HashMap<Long, Integer> keptUnder = new HashMap<>();
     private final ArrayDeque<Long> asked = new ArrayDeque<>();
     private final HashSet<Long> queued = new HashSet<>();
     /** Tiles that do not meet their ground and stay only because they were shown already. */
@@ -86,18 +87,27 @@ public final class Meet {
      * Settles which candidates meet their ground. The candidates are the stored, wanted tiles; any
      * other key never meets.
      */
-    public void settle(long[] candidates, int count, Tiles tiles) {
-        settle(candidates, count, tiles, true);
+    public void settle(long[] candidates, int count, long[] kept, int keptCount, Tiles tiles) {
+        settle(candidates, count, kept, keptCount, tiles, true);
     }
 
     /**
-     * As {@link #settle(long[], int, Tiles)}; with {@code hold} off every candidate meets, as
-     * without the rule, and {@link #exposedSides} counts what that leaves standing.
+     * As {@link #settle(long[], int, long[], int, Tiles)}; with {@code hold} off every candidate
+     * meets, as without the rule, and {@link #exposedSides} counts what that leaves standing.
+     *
+     * @param kept the tiles kept past their ring, which {@link Tiles#kept} accepts
      */
-    public void settle(long[] candidates, int count, Tiles tiles, boolean hold) {
+    public void settle(long[] candidates, int count, long[] kept, int keptCount, Tiles tiles, boolean hold) {
         this.tiles = tiles;
         met.clear();
         under.clear();
+        keptUnder.clear();
+        for (int i = 0; i < keptCount; i++) {
+            for (long over = kept[i]; TileKey.level(over) + 1 < levels;) {
+                over = TileKey.parent(over);
+                keptUnder.merge(over, 1, Integer::sum);
+            }
+        }
         asked.clear();
         queued.clear();
         stayed.clear();
@@ -118,7 +128,7 @@ public final class Meet {
         while (!asked.isEmpty()) {
             long key = asked.poll();
             queued.remove(key);
-            if (met.contains(key) && !meets(key) && backed(key)) {
+            if (met.contains(key) && !meets(key) && (backed(key) || drawnUnder(key))) {
                 if (tiles.shown(key)) {
                     stayed.add(key);
                 } else {
@@ -150,6 +160,18 @@ public final class Meet {
             count += met.contains(key) ? 1 : 0;
         }
         return count;
+    }
+
+    /**
+     * Whether nothing but this tile draws some of its place, so that it is shown whatever lies
+     * beside it: no coarser tile over it is shown or kept, and finer tiles under it do not draw all
+     * of it. Asked of the tiles as last settled; for tests and the log.
+     */
+    public boolean alone(long key, Tiles tiles) {
+        this.tiles = tiles;
+        boolean alone = !backed(key) && !drawnUnder(key);
+        this.tiles = null;
+        return alone;
     }
 
     /** Candidates of the last {@link #settle} that did not meet their ground. */
@@ -222,7 +244,7 @@ public final class Meet {
         }
     }
 
-    /** Whether a tile meets its ground: along each side, ground of its level + 1 or finer, or none. */
+    /** Whether a tile meets its ground: along each side, ground within a level of its own, or none. */
     private boolean meets(long key) {
         for (int d = 0; d < 4; d++) {
             if (!beside(key, d)) {
@@ -233,9 +255,9 @@ public final class Meet {
     }
 
     /**
-     * Whether the ground along one side of a tile, just beside it, is drawn by tiles of its level
-     * + 1 or finer, or by none. Directions are north, south, west, east, as {@link #DX} and
-     * {@link #DZ} step.
+     * Whether the ground along one side of a tile, just beside it, is drawn by tiles within a level
+     * of its own, or by none: finer wanted tiles are not asked, they ask for themselves. Directions
+     * are north, south, west, east, as {@link #DX} and {@link #DZ} step.
      */
     private boolean beside(long key, int direction) {
         int level = TileKey.level(key);
@@ -243,28 +265,28 @@ public final class Meet {
         if (level + 1 < levels && met.contains(TileKey.parent(next))) {
             return true;
         }
-        return along(next, direction ^ 1, level + 1);
+        return along(next, direction ^ 1, level - 1, level + 1);
     }
 
     /**
-     * Whether the strip of a tile's ground along its side {@code side} is drawn by tiles no
-     * coarser than {@code limit}, or by none, given that no tile from its level up to
-     * {@code limit} over it meets.
+     * Whether the strip of a tile's ground along its side {@code side} is drawn by tiles that meet
+     * no coarser than {@code limit}, or by kept tiles from {@code floor} to {@code limit}, or by
+     * none, given that no tile from its level up to {@code limit} over it meets.
      */
-    private boolean along(long key, int side, int limit) {
+    private boolean along(long key, int side, int floor, int limit) {
         if (met.contains(key) || tiles.lost(key)) {
             return true;
         }
         if (TileKey.level(key) > 0 && under.getOrDefault(key, 0) > 0) {
             for (int quarter = 0; quarter < 4; quarter++) {
-                if (onSide(quarter, side) && !along(TileKey.child(key, quarter), side, limit)) {
+                if (onSide(quarter, side) && !along(TileKey.child(key, quarter), side, floor, limit)) {
                     return false;
                 }
             }
             return true;
         }
         // Nothing that meets lies here or under it: a coarser tile that meets draws it, or else the
-        // coarsest kept tile over it, or nothing.
+        // coarsest kept tile over it, or kept tiles under it, or nothing.
         int kept = tiles.kept(key) ? TileKey.level(key) : -1;
         for (long over = key; TileKey.level(over) + 1 < levels;) {
             over = TileKey.parent(over);
@@ -275,7 +297,41 @@ public final class Meet {
                 kept = TileKey.level(over);
             }
         }
-        return kept <= limit;
+        if (kept >= 0) {
+            return kept >= floor && kept <= limit;
+        }
+        return keptAlong(key, side, floor);
+    }
+
+    /** Whether the kept tiles under a tile along its side, where nothing meets, are no finer than {@code floor}. */
+    private boolean keptAlong(long key, int side, int floor) {
+        if (TileKey.level(key) == 0 || keptUnder.getOrDefault(key, 0) <= 0) {
+            return true;
+        }
+        for (int quarter = 0; quarter < 4; quarter++) {
+            if (!onSide(quarter, side)) {
+                continue;
+            }
+            long child = TileKey.child(key, quarter);
+            if (tiles.kept(child) ? TileKey.level(child) < floor : !keptAlong(child, side, floor)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether all of a tile's place is drawn by finer tiles under it that meet or are kept. */
+    private boolean drawnUnder(long key) {
+        if (TileKey.level(key) == 0 || under.getOrDefault(key, 0) <= 0 && keptUnder.getOrDefault(key, 0) <= 0) {
+            return false;
+        }
+        for (int quarter = 0; quarter < 4; quarter++) {
+            long child = TileKey.child(key, quarter);
+            if (!met.contains(child) && !tiles.kept(child) && !drawnUnder(child)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether a tile shown or kept lies over this one, to draw its place in its stead. */

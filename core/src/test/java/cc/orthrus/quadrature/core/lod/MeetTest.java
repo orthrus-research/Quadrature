@@ -30,6 +30,8 @@ class MeetTest {
         final Set<Long> everMet = new HashSet<>();
         int built;
         int fillBuilt;
+        /** Edges beside much coarser or much finer kept ground left by tiles the rule shows whatever lies beside. */
+        int exempted;
         long cameraX;
         long cameraZ;
 
@@ -100,18 +102,24 @@ class MeetTest {
 
         void settle() {
             long[] keys = new long[stored.size()];
+            long[] keptKeys = new long[stored.size()];
             int count = 0;
+            int keptCount = 0;
             for (long key : stored) {
                 if (schedule.wanted(key)) {
                     keys[count++] = key;
+                } else if (schedule.kept(key)) {
+                    keptKeys[keptCount++] = key;
                 }
             }
-            meet.settle(keys, count, tiles, hold);
+            meet.settle(keys, count, keptKeys, keptCount, tiles, hold);
             schedule.shownChanged();
             shownLast.clear();
+            // A tile let go and stored again comes as a new one.
+            everMet.removeIf(key -> !stored.contains(key) || !schedule.wanted(key));
             for (int i = 0; i < count; i++) {
                 if (meet.met(keys[i])) {
-                    if (!everMet.contains(keys[i]) && !backed(keys[i])) {
+                    if (!everMet.contains(keys[i]) && meet.alone(keys[i], tiles)) {
                         shownBare.add(keys[i]);
                     }
                     shownLast.add(keys[i]);
@@ -257,16 +265,24 @@ class MeetTest {
                         }
                         continue;
                     }
-                    if (schedule.kept(here) || !backed(here) || meet.stayed(here) || shownBare.contains(here)) {
+                    if (schedule.kept(here)) {
                         continue;
                     }
+                    boolean exempt = meet.alone(here, tiles) || meet.stayed(here) || shownBare.contains(here);
                     for (long[] step : steps) {
                         long there = drawer(x + step[0], z + step[1]);
-                        if (there != -1 && TileKey.level(there) >= TileKey.level(here) + 2) {
+                        // Coarser by two levels or more, or a kept tile finer by two or more.
+                        if (there != -1 && (TileKey.level(there) >= TileKey.level(here) + 2
+                                || schedule.kept(there) && TileKey.level(there) <= TileKey.level(here) - 2)) {
+                            if (exempt) {
+                                exempted++;
+                                continue;
+                            }
                             walls++;
                             if (strict) {
                                 fail(when + ": place " + x + " " + z + " drawn by level " + TileKey.level(here)
-                                    + " stands beside level " + TileKey.level(there));
+                                    + " stands beside level " + TileKey.level(there)
+                                    + (schedule.kept(there) ? ", kept" : ""));
                             }
                         }
                     }
@@ -310,6 +326,10 @@ class MeetTest {
                 }
             });
             play.check(name + ", all stored", box, 1, before, true);
+            if (j == jumps[0]) {
+                // The kept tour's jump: no tile is shown there for want of any other to draw its place.
+                assertEquals(0, play.exempted, name + ": edges left by tiles shown alone");
+            }
             assertEquals(0, play.heldBack(), name + ": once all have arrived, nothing is held back");
             assertEquals(0, play.schedule.leaving(), name + ": every kept tile let go");
         }

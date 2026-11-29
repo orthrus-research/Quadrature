@@ -200,6 +200,7 @@ final class Distant {
     /** Whether what {@link #meet} settled may be out of date: a tile stored, let go, or the selection changed. */
     private boolean meetStale = true;
     private long[] meetKeys = new long[1024];
+    private long[] keptKeys = new long[1024];
     /** At the last settling: the stored, wanted tiles held back, and the sides of drawn tiles beside ground two or more levels coarser. */
     private int heldBack;
     private int exposedSides;
@@ -1408,16 +1409,25 @@ final class Distant {
         meetStale = false;
         schedule.shownChanged();
         int count = 0;
+        int keptCount = 0;
         for (Long2ObjectOpenHashMap.Entry<Resident> entry : residents.long2ObjectEntrySet()) {
             long key = entry.getLongKey();
-            if (schedule.drawn(key) && !schedule.kept(key)) {
+            if (!schedule.drawn(key)) {
+                continue;
+            }
+            if (schedule.kept(key)) {
+                if (keptCount == keptKeys.length) {
+                    keptKeys = Arrays.copyOf(keptKeys, keptCount * 2);
+                }
+                keptKeys[keptCount++] = key;
+            } else {
                 if (count == meetKeys.length) {
                     meetKeys = Arrays.copyOf(meetKeys, count * 2);
                 }
                 meetKeys[count++] = key;
             }
         }
-        meet.settle(meetKeys, count, meetTiles, DistantSettings.MEET);
+        meet.settle(meetKeys, count, keptKeys, keptCount, meetTiles, DistantSettings.MEET);
         heldBack = meet.heldBack();
         stayedTiles = meet.stayedCount();
         int drawn = 0;

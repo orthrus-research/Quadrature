@@ -1238,9 +1238,10 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   decides how a mesh is subdivided. A search found the constraint in expired patents on terrain seams (for example
   US 5,949,425, filed 1997) and none on holding a stored tile back from display until its neighbors meet it.
 - Taken: the bound of one level between neighbors, applied to which stored tiles are shown while tiles arrive. The
-  set shown as the largest in which every tile meets its ground, a tile taken out only while a coarser shown or kept
-  tile lies over it, a shown tile never taken out again, a failed tile's ground counted as its own level, kept tiles
-  let go only once what replaces them is shown, and the order that counts a tile nearer by its side are Quadrature's.
+  set shown as the largest in which every tile meets its ground, kept tiles counted as ground on both sides of the
+  bound, a tile taken out only while its place is drawn without it, a shown tile never taken out again, a failed
+  tile's ground counted as its own level, kept tiles let go only once what replaces them is shown, and the order that
+  counts a tile nearer by its side are Quadrature's.
 - Not taken: subdividing or splitting tiles to restore the bound, and any triangulation of seams; tiles are closed
   and are not stitched. No code from another renderer.
 - Added: 2026-11-29
