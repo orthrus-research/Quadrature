@@ -248,7 +248,7 @@ reopened.
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Measured; bar set (DISTANT 27.5): at the cap nothing added to the median and at most 1.0 ms to the 99th percentile; uncapped at most 0.6 ms on the flight's median, 1.5 ms on its 99th percentile, 1.0 ms on the arrival's and 2.5 ms on the held view's median; for 1280 by 720, the forward path and reach 384, from runs on a shared desktop |
 | S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Measured (DISTANT 27.4): 67 MiB of video memory allocated, 101 MiB with far shadows' reserve, against its 512 MiB line; 232 MiB of live heap at the held view, of the 256 MiB provisional line for all of Quadrature, which is to be revised |
 | S10 | Reach and quality settings tied to the tier benchmark | Reach and quality (P4-B5, DISTANT 29) |
-| S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Not run |
+| S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Run (DISTANT 28); walls for 2 to 5 s after a far jump open |
 
 **Lighting (D30, D31).** What gameplay or the server reads is Cubature's; Quadrature produces every shadow and ray
 source, near and distant, and publishes the light's depth view and the ray results as stage resources; Riven supplies
@@ -298,6 +298,14 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   percentile) without fix 2, and long frames no longer follow new materials. Memory: 67 MiB of video memory and 232
   MiB of live heap, 73 of it the kept runs. The desktop shared the card, so the bar is to be measured again on a quiet
   one; the overlay of edits (P4-B1) is not measured.
+- *P4-V2, run:* DISTANT 28 (Workbench ledger runs 471, 475, 477, 482, 494, 498, 502, 505 and 507 to 514). Leaving the world lets distant
+  terrain's tiles and arena go at once with no thread of Cubature's or Quadrature's left; a change of dimension and a
+  rejoin come back within the `repeat` profile, the tile store giving the place back in 9 to 10 s; kept tiles after a
+  far jump draw one level a place with no hole; caves, the hand and a short view distance pass; the shaded path's
+  targets hold the bed under distant water and leave the player's picture as the forward one. Fixed on the way: the
+  release on leaving and in a world with no preview, near terrain's coverage map as the default join (a flight opened
+  a pit under the box rule) read under a surface band from below it, and the shared fog at a short view distance.
+  Open: walls between finer tiles and coarser kept ground for 2 to 5 s after a far jump.
 - *P4-B2, done:* DISTANT 24. Per-tile versions and tickets in the schedule, kept runs beside each stored tile, and a
   store on disk per world and dimension, checked against the preview by sampling one stored tile again. On the arrival
   tour the first picture after a join came 0.05 s after the preview against 2.5 s cold, every tile was stored at 4.7 s

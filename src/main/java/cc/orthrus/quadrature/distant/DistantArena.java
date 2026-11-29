@@ -4,6 +4,7 @@ import cc.orthrus.quadrature.Quadrature;
 import cc.orthrus.quadrature.core.lod.BuiltTile;
 import cc.orthrus.quadrature.core.terrain.ArenaAllocator;
 
+import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL44;
 import org.lwjgl.opengl.GL45;
@@ -28,7 +29,7 @@ final class DistantArena {
     static final long PAGE_BYTES = 64L << 20;
     static final int MAX_PAGES = 8;
 
-    private final ArenaAllocator allocator = new ArenaAllocator(PAGE_BYTES, GRANULE_BYTES, MAX_PAGES);
+    private ArenaAllocator allocator = new ArenaAllocator(PAGE_BYTES, GRANULE_BYTES, MAX_PAGES);
     private final int[] buffers = new int[MAX_PAGES];
     private int pages;
     /** Fences not yet signalled, oldest first: the sync object and the frame it closed. */
@@ -86,6 +87,24 @@ final class DistantArena {
     /** Marks the end of a frame's draws. */
     void endFrame(long frame) {
         fences.add(new long[] {GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0), frame});
+    }
+
+    /**
+     * Deletes every page and forgets every block and fence, for a world left: no draw from them is
+     * still to come, and the driver keeps a buffer a draw in flight reads until that draw is done.
+     * Pages are made again as tiles are stored.
+     */
+    void dispose() {
+        for (long[] fence : fences) {
+            GL32.glDeleteSync(fence[0]);
+        }
+        fences.clear();
+        for (int i = 0; i < pages; i++) {
+            GL15.glDeleteBuffers(buffers[i]);
+            buffers[i] = 0;
+        }
+        pages = 0;
+        allocator = new ArenaAllocator(PAGE_BYTES, GRANULE_BYTES, MAX_PAGES);
     }
 
     /** The page a block lies in. */

@@ -27,6 +27,24 @@ package cc.orthrus.quadrature.core.terrain;
  */
 public final class CoverageMap {
 
+    /**
+     * Whether near terrain works the map out, from its two settings: {@code quadrature.coverage}, and
+     * {@code quadrature.distant}, distant terrain's. On while distant terrain is drawn ({@code own}),
+     * which then gives a place up only where the map says near terrain has meshed its column: with the
+     * box of held cubes in its place, ground the server has sent and near terrain has not meshed yet
+     * is drawn by neither, and a viewer in motion sees a pit walled by distant columns ahead of near
+     * terrain (DISTANT 28). Elsewhere off unless {@code true}; {@code false} turns it off either way.
+     *
+     * @param coverage the value of {@code quadrature.coverage}, or null where it is unset
+     * @param distant the value of {@code quadrature.distant}, or null where it is unset
+     */
+    public static boolean wanted(String coverage, String distant) {
+        if (coverage != null) {
+            return "true".equalsIgnoreCase(coverage.trim());
+        }
+        return "own".equals(distant);
+    }
+
     /** A column's state. */
     public static final byte NOT_LOADED = 0;
     public static final byte NO_SURFACE = 1;
@@ -57,6 +75,8 @@ public final class CoverageMap {
     private boolean all = true;
     private int unanswered;
     private int[] surface = new int[0];
+    /** The lowest cube of each column's surface band, or {@link #NONE}: what lies below it is under the ground. */
+    private int[] floor = new int[0];
     private int[] bandLow = new int[0];
     private int[] bandHigh = new int[0];
     private final int[] counts = new int[4];
@@ -81,6 +101,7 @@ public final class CoverageMap {
             bandHigh = new int[sizeX * sizeX];
             touched = new boolean[sizeX * sizeX];
             surface = new int[sizeX * sizeX];
+            floor = new int[sizeX * sizeX];
         }
         java.util.Arrays.fill(cubes, (byte) 0);
         java.util.Arrays.fill(bandLow, NONE);
@@ -170,11 +191,13 @@ public final class CoverageMap {
                 }
                 byte state;
                 int at = NONE;
+                int bottom = NONE;
                 if (top < 0) {
                     state = NOT_LOADED;
                 } else if (bandLow[column] != NONE) {
                     // The band is known: the column is as far along as the least of the band's cubes.
                     at = bandHigh[column];
+                    bottom = bandLow[column];
                     boolean any = false;
                     boolean waits = false;
                     boolean missing = false;
@@ -198,13 +221,15 @@ public final class CoverageMap {
                         state = NO_SURFACE;
                     } else {
                         at = y - upward + originY;
+                        bottom = at - 1;
                         byte beneath = y == 0 ? 0 : cubes[((y - 1) * sizeX + z) * sizeX + x];
                         state = found == CUBE_MESHED && beneath != CUBE_HELD ? SURFACE_MESHED : SURFACE_WAITING;
                     }
                 }
-                changed |= state != columns[column];
+                changed |= state != columns[column] || bottom != floor[column];
                 columns[column] = state;
                 surface[column] = at;
+                floor[column] = bottom;
                 counts[state]++;
                 if (state == SURFACE_MESHED && bandLow[column] == NONE) {
                     unanswered++;
@@ -233,6 +258,34 @@ public final class CoverageMap {
     /** Every column's state, {@link #side} to a row, x fastest, the first at the box's lowest x and z. */
     public byte[] states() {
         return columns;
+    }
+
+    /**
+     * Every column's lowest surface band cube, or {@link #NONE} where the band is not known, laid out as
+     * {@link #states}.
+     */
+    public int[] floors() {
+        return floor;
+    }
+
+    /**
+     * Whether near terrain draws a place in a column of its box, by the column's state and the lowest
+     * cube of its surface band, for an eye at a height: everywhere over the box's heights where the
+     * surface is meshed; where the surface is known and waits, or lies outside the box, below the band
+     * when the eye is below it too, as in a cave, where near terrain draws the cave as it is meshed and
+     * the ground above hides the rest; nowhere else. So ground near terrain has not meshed yet is
+     * distant terrain's, and from above, through water, so is the bed under a surface still waiting.
+     * The distant draw asks the same of each fragment.
+     */
+    public static boolean held(byte state, int floorCubeY, double blockY, double eyeY) {
+        if (state == SURFACE_MESHED) {
+            return true;
+        }
+        if ((state == SURFACE_WAITING || state == NO_SURFACE) && floorCubeY != NONE) {
+            double floor = floorCubeY * 16.0;
+            return blockY < floor && eyeY < floor;
+        }
+        return false;
     }
 
     /** Columns along a side of the box. */

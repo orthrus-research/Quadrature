@@ -299,6 +299,7 @@ final class Distant {
         if (FrameTailLog.ENABLED) {
             MinecraftForge.EVENT_BUS.register(new FrameTailLog(() -> workers == null ? 0 : workers.running()));
         }
+        MinecraftForge.EVENT_BUS.register(new LeaveWatch(this));
     }
 
     /** Starts distant terrain if a cube source exists. */
@@ -650,6 +651,50 @@ final class Distant {
         farScan = true;
         selectedX = Long.MIN_VALUE;
         selectedZ = Long.MIN_VALUE;
+    }
+
+    /**
+     * The world was left with none in its place: the menu, or a connection the server closed. Every
+     * tile is let go and the arena's pages are deleted now. A world replaced by another, as a change
+     * of dimension does, is followed at that world's first pass instead ({@link #follow}), which lets
+     * the tiles go and keeps the pages for the new world's tiles (one with no preview is {@link
+     * #withoutPreview}'s); with no world there is no pass to do it, so the client tick asks for this. Does nothing while no world is followed and nothing is held.
+     */
+    void left() {
+        if (worldIdentity == -1 && preview == null && arena.pages() == 0) {
+            return;
+        }
+        letGo("the world was left");
+    }
+
+    /**
+     * A world is open and the cube source offers no terrain preview for it: another dimension, a
+     * server that withholds its seed, or a preview not built yet. Nothing is stored until one comes,
+     * so every tile goes and the arena's pages with them, from the client tick, whether or not a world
+     * pass runs. Does nothing while a preview is offered or nothing is held.
+     */
+    void withoutPreview() {
+        if (source.attached() && source.terrainPreview() != null || arena.pages() == 0 && residents.isEmpty()) {
+            return;
+        }
+        letGo("no terrain preview is offered for this world");
+        worldIdentity = source.attached() ? source.worldIdentity() : -1;
+    }
+
+    private void letGo(String why) {
+        int held = residents.size();
+        int building = inFlight.size();
+        int pages = arena.pages();
+        long used = arena.usedBytes();
+        forget();
+        worldIdentity = -1;
+        preview = null;
+        arena.dispose();
+        DistantHook.sampling(false);
+        unsettle();
+        Quadrature.LOGGER.info(String.format("Distant terrain: %s: %d tiles let go (%.1f MiB), %d on their way "
+            + "withdrawn, %d arena pages deleted; %d tiles held now, arena %.1f MiB.", why, held, used / 1048576.0,
+            building, pages, residents.size(), arena.capacityBytes() / 1048576.0));
     }
 
     private void fillView(Entity viewer, float partialTicks, Minecraft minecraft) {
@@ -1108,6 +1153,7 @@ final class Distant {
         nearBox[5] = (float) (boxMaxZ - view.originZ());
         double eyeX = view.originX();
         double eyeY = view.originY() + Minecraft.getMinecraft().getRenderViewEntity().getEyeHeight();
+        cover.heights(view.originY(), eyeY);
         double eyeZ = view.originZ();
         float[] band = DistantHook.joinBand();
         joinPasses++;

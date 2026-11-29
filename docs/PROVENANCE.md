@@ -1206,12 +1206,33 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
 - Not taken: a database or region files of many tiles; the mesh on disk. No code from another renderer.
 - Added: 2026-11-28
 
+### Robustness diagnostics, distant terrain let go with the world, and the join and fog it needed
+- Code: `src/main/java/cc/orthrus/quadrature/platform/Rejoin.java`, `ScreenShots.java`, `TestFlight.java`;
+  `core/src/main/java/cc/orthrus/quadrature/core/platform/FlightOrder.java`;
+  `src/main/java/cc/orthrus/quadrature/distant/LeaveWatch.java`, `DistantArena.dispose`, `Distant.left`,
+  `Distant.withoutPreview`; `core/src/main/java/cc/orthrus/quadrature/core/terrain/CoverageMap.java` (`wanted`,
+  `held`, `floors`), `DistantCover.java`, `DistantProgram` (`nearHolds`); `core/.../core/lod/WorldFog.java`,
+  `DistantHook.fog`
+- Source: original. Facts used: Minecraft 1.12.2 and Forge, their public interfaces as behavior: the disconnection
+  screen the client opens when the server closes the connection, `GuiConnecting` to join a server by host and port,
+  the render tick's end as the point where the game's framebuffer holds the whole frame with the interface,
+  `ClientChatReceivedEvent`, the client tick's phases and the game's yaw (0 south, 90 west); OpenGL 4.6,
+  `glDeleteBuffers` (a buffer a draw in flight reads stays until that draw is done) and `glDeleteSync`.
+- Taken: rejoining the server last joined after a set time on that screen; frames saved at the render tick's end; a
+  flight as one fixed step a tick set at the tick's end, so the frames between ticks interpolate it; on a world left
+  with no world in its place or no preview offered, every distant tile let go and the arena's pages deleted from the
+  client tick; near terrain's coverage map as the join while distant terrain draws, holding a column under a known
+  surface band from below it; the game's world fog known by its shape (linear from three quarters of its end), as the
+  game's own fog setup and Cubature's vertical view distance make it, read as behavior.
+- Not taken: any change to what is drawn. No code from another renderer.
+- Added: 2026-11-28
+
 ### Distant leaves cut out near the join
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/MaterialTable.java` (`cutoutImage`, `halveCutout`,
   `CUTOUT_LEAST_ALPHA`), `src/main/java/cc/orthrus/quadrature/distant/DistantProgram.java` (the cut-out in the
   fragment stage, `CUTOUT_REFERENCE`, the leaf layer's sampler), `DistantMaterials.java` (leaf layers with alpha),
-  `DistantSettings.java` (`LEAVES`, `leavesCut`), `Distant.java` (crowns' far sides, the report's timing by kind
-  of frame)
+  `DistantSettings.java` (`LEAVES`, `leavesCut`), `Distant.java` (crowns' far sides on request, the report's timing
+  by kind of frame)
 - Source: the game's own behavior, from its public source: its smaller copies of an image with clear texels take the
   mean in light of four texels, a clear one counting as none, and make a mean alpha under 96 clear
   (`TextureUtil.generateMipmapData`); its cutout layers drop a fragment whose alpha is not over 0.1; its block texture
@@ -1219,7 +1240,7 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   and GLSL's `discard` define it. The interleaving of conditions by a mix of the frame's number is the record above's.
 - Taken: the game's rule for the alpha of a leaf image's smaller copies, written anew over distant terrain's 16-texel
   images, with the colors left as the solid image's box means; the same reference and filtering; the test eased off
-  across the images' fade; a leaf side face's image down its whole height; the away-facing groups of level 0's leaf
+  across the images' fade; a leaf side face's image down its whole height; on request, the away-facing groups of level 0's leaf
   layer drawn while leaves are cut out, so a dropped texel shows the crown's far side.
 - Not taken: faces between leaves in the mesher (more faces, and the tile store's version); coverage-preserving or
   hashed alpha and alpha to coverage, which would change the picture from near terrain's; images or a cut-out past

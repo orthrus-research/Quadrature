@@ -375,7 +375,7 @@ final class DistantProgram {
         "uniform int fogMode;",
         "uniform int overlay;",
         "uniform sampler2DArray images;",
-        "uniform usampler2D cover;",
+        "uniform isampler2D cover;",
         "// Level k's hole, from the view's origin: its lowest x and z, its highest x and z.",
         "uniform vec4 holes[8];",
         "// The band inside level k's hole over which it fades into the level below: one of its tiles.",
@@ -384,6 +384,8 @@ final class DistantProgram {
         "uniform int crossfade;",
         "uniform int coverSide;",
         "uniform vec2 coverMinimum;",
+        "// The view's origin and the eye, in blocks of height: the draw's heights are from the origin.",
+        "uniform vec2 coverHeights;",
         "uniform float detailStart;",
         "uniform float detailEnd;",
         "in vec3 fromOrigin;",
@@ -438,8 +440,9 @@ final class DistantProgram {
         "    int bit = tile.y * acrossTiles + tile.x;",
         "    return ((shownMask[level * maskWords + (bit >> 5)] >> uint(bit & 31)) & 1u) != 0u;",
         "}",
-        "// Whether near terrain draws a place. With its coverage map: a chunk column whose surface it",
-        "// has meshed, over the heights its cubes span. Without: the box of cubes it meshes.",
+        "// Whether near terrain draws a place. With its coverage map, over the heights its cubes span: a",
+        "// column whose surface it has meshed, and under a known surface band (CoverageMap.held). Without:",
+        "// the box of cubes it meshes.",
         "bool nearHolds(vec3 place) {",
         "    if (coverSide > 0) {",
         "        if (place.y < nearMinimum.y || place.y >= nearMaximum.y) {",
@@ -449,7 +452,13 @@ final class DistantProgram {
         "        if (any(lessThan(column, ivec2(0))) || any(greaterThanEqual(column, ivec2(coverSide)))) {",
         "            return false;",
         "        }",
-        "        return texelFetch(cover, column, 0).r == 3u;",
+        "        ivec2 known = texelFetch(cover, column, 0).rg;",
+        "        if (known.x == 3) {",
+        "            return true;",
+        "        }",
+        "        float floorAt = float(known.y) * 16.0;",
+        "        return (known.x == 2 || known.x == 1) && known.y != -32768 && place.y + coverHeights.x < floorAt",
+        "            && coverHeights.y < floorAt;",
         "    }",
         "    return all(greaterThanEqual(place, nearMinimum)) && all(lessThan(place, nearMaximum));",
         "}",
@@ -592,6 +601,7 @@ final class DistantProgram {
     private int coverLocation;
     private int coverSideLocation;
     private int coverMinimumLocation;
+    private int coverHeightsLocation;
     private int holesLocation;
     private int bandWidthLocation;
     private int levelCountLocation;
@@ -737,6 +747,7 @@ final class DistantProgram {
         GL20.glUniform1i(coverLocation, COVER_UNIT);
         GL20.glUniform1i(coverSideLocation, cover.side());
         GL20.glUniform2f(coverMinimumLocation, coverX, coverZ);
+        GL20.glUniform2f(coverHeightsLocation, cover.originY(), cover.eyeY());
         GL20.glUniform1i(crossfadeLocation, holes == null ? 0 : 1);
         GL20.glUniform1i(levelCountLocation, levels);
         GL20.glUniform1i(fadeFrameLocation, fadeFrame);
@@ -939,6 +950,7 @@ final class DistantProgram {
         coverLocation = GL20.glGetUniformLocation(program, "cover");
         coverSideLocation = GL20.glGetUniformLocation(program, "coverSide");
         coverMinimumLocation = GL20.glGetUniformLocation(program, "coverMinimum");
+        coverHeightsLocation = GL20.glGetUniformLocation(program, "coverHeights");
         holesLocation = GL20.glGetUniformLocation(program, "holes");
         bandWidthLocation = GL20.glGetUniformLocation(program, "bandWidth");
         levelCountLocation = GL20.glGetUniformLocation(program, "levelCount");
@@ -960,7 +972,7 @@ final class DistantProgram {
             imageLayersLocation, imagedLocation, imagesLocation, detailStartLocation, detailEndLocation, coverLocation,
             coverSideLocation, coverMinimumLocation, holesLocation, bandWidthLocation, levelCountLocation,
             crossfadeLocation, shownMaskLocation, maskWordsLocation, acrossTilesLocation, squareOriginLocation,
-            joinBandLocation, joinOriginLocation, fadeFrameLocation, cutoutLocation};
+            joinBandLocation, joinOriginLocation, fadeFrameLocation, coverHeightsLocation, cutoutLocation};
     }
 
     private void locations(int[] kept) {
@@ -994,6 +1006,7 @@ final class DistantProgram {
         joinBandLocation = kept[i++];
         joinOriginLocation = kept[i++];
         fadeFrameLocation = kept[i++];
+        coverHeightsLocation = kept[i++];
         cutoutLocation = kept[i];
     }
 

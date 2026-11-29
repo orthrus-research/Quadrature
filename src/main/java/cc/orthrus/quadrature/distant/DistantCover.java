@@ -6,12 +6,13 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL45;
 
-import java.nio.ByteBuffer;
+import java.nio.ShortBuffer;
 
 /**
- * Near terrain's coverage map as the distant draw reads it: one byte a chunk column, the column's
- * state, in a small texture written again whenever the map's generation moves. A fragment looks its
- * column up and gives way only where near terrain says the column's surface is meshed.
+ * Near terrain's coverage map as the distant draw reads it: two shorts a chunk column, the column's
+ * state and the lowest cube of its surface band, in a small texture written again whenever the map's
+ * generation moves. A fragment looks its column up and gives way where near terrain holds the place
+ * ({@link CoverageMap#held}): over a column whose surface is meshed, and under a known surface band.
  *
  * <p>Client thread only.
  */
@@ -22,7 +23,26 @@ final class DistantCover {
     private long generation = Long.MIN_VALUE;
     private long firstBlockX;
     private long firstBlockZ;
-    private ByteBuffer bytes;
+    private ShortBuffer texels;
+    private float originY;
+    private float eyeY;
+
+    /**
+     * The heights the draw needs to read a band's floor, in blocks: the view's origin, from which the
+     * draw's heights are measured, and the eye. Once a pass, before the draw.
+     */
+    void heights(double originY, double eyeY) {
+        this.originY = (float) originY;
+        this.eyeY = (float) eyeY;
+    }
+
+    float originY() {
+        return originY;
+    }
+
+    float eyeY() {
+        return eyeY;
+    }
 
     /**
      * Follows the map: makes the texture for its size and writes it if it has changed.
@@ -40,10 +60,10 @@ final class DistantCover {
             }
             side = map.side();
             texture = GL45.glCreateTextures(GL11.GL_TEXTURE_2D);
-            GL45.glTextureStorage2D(texture, 1, GL30.GL_R8UI, side, side);
+            GL45.glTextureStorage2D(texture, 1, GL30.GL_RG16I, side, side);
             GL45.glTextureParameteri(texture, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
             GL45.glTextureParameteri(texture, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            bytes = ByteBuffer.allocateDirect(side * side);
+            texels = java.nio.ByteBuffer.allocateDirect(side * side * 4).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer();
             generation = Long.MIN_VALUE;
         }
         // The map's first column is its box's lowest x and z: the origin cube less its reach.
@@ -51,14 +71,19 @@ final class DistantCover {
         firstBlockZ = (map.originCubeZ() - (side - 1) / 2) * 16L;
         if (map.generation() != generation) {
             generation = map.generation();
-            bytes.clear();
-            bytes.put(map.states(), 0, side * side);
-            bytes.flip();
-            // Rows of an odd number of bytes: no padding between them.
-            int alignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
-            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-            GL45.glTextureSubImage2D(texture, 0, 0, 0, side, side, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_BYTE, bytes);
-            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, alignment);
+            texels.clear();
+            byte[] states = map.states();
+            int[] floors = map.floors();
+            for (int i = 0; i < side * side; i++) {
+                int floor = floors[i];
+                texels.put(states[i]);
+                // A band beyond a short's reach is past any world's height: none.
+                texels.put(floor == CoverageMap.NONE || floor < Short.MIN_VALUE + 1 || floor > Short.MAX_VALUE
+                    ? Short.MIN_VALUE : (short) floor);
+            }
+            texels.flip();
+            // Rows of four bytes a texel: no padding between them at the default alignment.
+            GL45.glTextureSubImage2D(texture, 0, 0, 0, side, side, GL30.GL_RG_INTEGER, GL11.GL_SHORT, texels);
         }
         return true;
     }

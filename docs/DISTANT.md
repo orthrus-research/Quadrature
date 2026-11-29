@@ -11,9 +11,9 @@ distant water meet at one level and in one color; on land and over the sea the n
 not stand open; an entity 150 blocks out is drawn in front of distant land; near terrain's
 coverage map stands in for the box with no hole; levels fade into each other with no line;
 distant crowns have near crowns' color; with the shading stage shown, distant ground is lit by
-it as near ground is (16.9). **Untested still:**
-the pool's threads when a world is left, whether images near the join show, a tile arriving
-in view, anything in motion, the hand, a short view distance, and the rest of section 14.
+it as near ground is (16.9). Leaving and rejoining a world, a change of dimension, teleports, a
+short view distance, a flight, the hand and caves have run in a game (section 28). **Untested still:**
+whether images near the join show, a tile's fade in motion (frames a tick apart), and the rest of section 14.
 Phase 4's services and work orders are in [PLAN.md](PLAN.md).
 Section 7 of
 [ARCHITECTURE.md](ARCHITECTURE.md) states the structure this fills in.
@@ -397,8 +397,8 @@ the map the rule is by column and the box gives only the heights. It is a box, n
 above and below the vertical reach distant terrain shows. `NearCover` holds the rule, and a test checks it against
 near terrain's (a cube is meshed when its six neighbors are loaded) over whole neighborhoods.
 
-**With near terrain's coverage map** (`-Dquadrature.coverage=true`, which is near terrain's
-switch), the box gives way to what near terrain says it has done. The map holds a state for
+**With near terrain's coverage map**, on by default while distant terrain is drawn since section 28
+(`-Dquadrature.coverage=false` gives the box rule), the box gives way to what near terrain says it has done. The map holds a state for
 every chunk column of its box; distant terrain is left out only over columns whose surface is
 meshed, and shows over those not loaded, with no surface known, or still waiting. Near
 terrain's outermost ring of columns waits for good, since it lacks a neighbor, so distant
@@ -1771,7 +1771,11 @@ tiles are stored, which is before its ring's.
   of two kept tiles over one place, where a band was, the coarser draws (`Cover.keptDraws`,
   `keptHidden`; the fragment stage asks every level's bits for a kept tile). `CoverTest` has
   the jump: the old place's tiles kept, the new place's stored one at a time in both orders,
-  every place under any stored tile drawn once and no hole at any step. Not run in a game.
+  every place under any stored tile drawn once and no hole at any step. Run in a game in the
+  level view and the normal look (28.3): one level a place and no hole at every delay after a
+  jump of 2 km.
+- For 2 to 5 s after such a jump, before near terrain has meshed the place, the first finer
+  tiles stand beside coarser kept ground and their columns' sides show as walls (28.3).
 - How long the first tile takes is not changed by any of this: section 19.
 
 ## 19. Arrival: how long, and in what order
@@ -3228,6 +3232,196 @@ the tier benchmark (S10) before a tier is held to it.
 
 **P4-V1 and P4-B4 against it.** The 99th percentile on arrival is under the bar: +0.69 ms uncapped (+0.92 and +0.46 by
 pair) against 1.0, and no worse than off at the cap. Section 23's fixes 1, 3 and 4 meet it; fix 2 is not needed for it.
+## 28. Robustness, run in a game
+
+Service S11 and the parts of 18.4 and 21.2 not yet run in a game, on the RTX 3060 at 1280 by 720, seed 8675309 at
+scale 1, textures held still, on an instance of its own restored from the shared world. A tour is a list of
+teleports, so three diagnostics let it do the rest (VERIFICATION, Diagnostics): `quadrature.test.rejoin` joins
+the server again some seconds after it closed the connection, so a kick at a view leaves and rejoins the world in
+one client; `quadrature.test.flight` flies the player straight ahead on a chat order a view sends, one step a
+client tick, and saves the screen every few ticks; `quadrature.test.screenShots` saves the whole screen, the hand
+and the interface included, at delays after each jump, where a tour's own capture comes before the hand. The tours
+are `tools/tours/distant-trip-8675309.json`, `-kept-`, `-robust-`, `-flight-` and `-short-`:
+the trip and the kept tour from one place over woodland and snow at 180 and 200 blocks; the robust tour over the
+sea, the same land, two caves, a flight of 320 blocks south at 16 blocks a second from 200 blocks up, and the hand
+on a headland. Results are Workbench's ledger runs named below.
+
+### 28.1 What a pass is
+
+| Item | Run | A pass |
+|---|---|---|
+| Leaving the world | the trip tour, a kick at its fourth view | the client's pools stopped with no thread alive a second later, by Cubature's count and a thread dump; distant terrain's tiles let go and its arena's pages deleted, by its own line; the heap after a collection back where it was after rejoining |
+| Rejoining | the same, 15 s later | the view after rejoining within the `repeat` profile of the same place's first capture |
+| A change of dimension | the Nether and back | no distant tile drawn in the Nether; the place on return within `repeat` of its first capture |
+| Teleports, kept tiles | the kept tour in the level view: a cold join, a jump of 2 km, a step of 32 blocks | at every delay after the jump each place one level's color outside a band, and no hole; of two kept tiles over one place, the coarser alone |
+| A teleport in the normal look | the kept tour without the level view | no hole and no wall at any delay after the jump |
+| Underground | two caves, distant terrain on and off | nothing of distant terrain in front of near terrain; what changes lies past near terrain's box, or is near terrain under the other fog |
+| The hand | creative mode, a pickaxe held, the whole screen 12 s after the view's jump, on and off | no pixel of the hand or the hotbar changed |
+| Motion | the flight, a frame every 4 ticks | no pit, hole or wall in any frame; the view at the flight's end repeats across runs |
+| A short view distance | 4 chunks, the sea, the land and the flight | as for motion, with near terrain's box 64 blocks across |
+| The shaded path's water after the targets | the robust tour with the targets written (`quadrature.gbuffer`, `quadrature.distant.shaded=on`) and images of them | the player's picture as the run without targets' (water within a few levels); the targets under distant water hold the bed's albedo and depth, not water's |
+
+### 28.2 Leaving, rejoining and a change of dimension
+
+The trip tour, four runs (ledger runs 471, 502, 508 and, on the current system, 512), the last three with thread
+dumps taken by `jcmd` 11 s after each change:
+
+| | First run (b976ea1) | Current system (run 512) |
+|---|---|---|
+| Distant terrain on leaving | 912 tiles let go, 58.0 MiB, 1 arena page deleted, 0 held | the same |
+| Cubature's preview pool, its build pool and near terrain's build pool, 1 s after the kick | 0 threads alive each | 0 each |
+| Threads in the client after the kick | | 65, none of Cubature's or Quadrature's |
+| Entering the Nether | tiles let go only on return; the page kept | 912 tiles let go and the page deleted at once |
+| Back from the Nether, every wanted tile stored | as at a cold join (no tile store on that build) | 9.1 s after, 927 tiles from disk |
+| Back in the world after the kick, every wanted tile stored | | 10.3 s after, 934 tiles from disk (cold: 136.8 s) |
+| a_return against a_join, `repeat` | passes, 0.0%; the sky up to 8 levels apart | passes, 0.0% |
+| a_after against a_join, `repeat` | passes, 0.064%, near terrain's plants in its farthest rows | passes, 0.23%, the same rows |
+| Heap after a collection: a_join, Nether, a_return, b_rejoin, a_after | 850, 740, 850, 866, 862 MiB | 940, 706, 812, 832, 834 MiB |
+
+- **Leaving lets everything go at once.** With no world open no world pass runs, so the tiles of a world left for the
+  menu or closed by the server stayed in the arena until the next world's first pass. A client tick now lets every
+  tile go and deletes the arena's pages as soon as no world is open (`LeaveWatch`, `Distant.left`).
+- **A change of dimension leaves only the new world's threads.** On each change Cubature's build pool reports 4
+  threads alive 1 to 10 s after its stop; the dump names them: `Cubature client build` 1 to 4, 11 to 12 s old, the
+  Nether world's own pool, started at the change. No thread of the overworld's pools is left.
+- **The Nether offers no terrain preview**, and nothing of distant terrain is drawn there. The overworld's tiles and
+  the arena's page were first kept through the stay: the frame let tiles go only where the cube source gave a world
+  identity, which it does not in the Nether. The same client tick now lets them go whenever the open world offers no
+  preview (`Distant.withoutPreview`), whether or not a world pass runs.
+- **The tile store comes back with the world.** After the Nether, and after a rejoin with the server's entry, the
+  store gave back the place's tiles and its check against the preview agreed. Rejoining by address alone, as the
+  diagnostic first did, leaves the game no server entry, and the store, kept per entry, was named for no server and
+  read nothing (run 508); a player rejoining from the server list has the entry.
+- **A capture in a world with no preview** waits for nothing of distant terrain's and for ever: its settled passes
+  stay 0 there, and Cubature cannot say that no preview will come. The trip tour therefore captures after a hold of
+  3,600 ticks (`riven.settlePasses=0`), checked against the summaries.
+
+### 28.3 Teleports: kept tiles after a far jump
+
+The kept tour (ledger runs 477, in the level view, and 505, in the normal look): a cold join 200 blocks up, a jump of
+2 km east at the same height with everything stored, a step of 32 blocks. 400 tiles of the old place were kept past
+their rings at the jump and none once the new place was whole, 30.6 and 30.5 s after it; the step was whole in 2.2
+and 1.9 s; the cold join in 134 and 131 s.
+
+- **One level a place.** In the level view, counting 8 by 8 blocks of pixels that hold two levels' colors each over
+  a sixth of the block: 1,840 in the settled view before the jump, where the bands are drawn with their pattern;
+  288 at 0.5 and 2 s after it, 815 at 5 s, 593 at 12 s, 626 when whole. Pairs of neighboring pixels of two levels
+  at 0.5 s lie on lines between levels (levels 2 and 3, 2,425 pairs; in the settled view 36,811, the band's
+  pattern), so kept tiles over one place do not both draw: the coarser draws (`Cover.keptHidden`). No hole at any
+  delay in either look: at 0.5 s the old place's coarse tiles cover the ground under the whole view.
+- **Walls while the new place arrives.** From 2 to 5 s after the jump, before near terrain has meshed the place,
+  the first level 0 tiles stand beside ground still drawn by kept level 3 tiles, whose cells of 8 blocks lie lower,
+  and the finer tiles' column sides show as walls in strata colors (in the level view, red skirts down to the coarse
+  ground). By 12 s near terrain covers the place and no wall is left. Open: what would close them is a finer tile
+  shown only with its neighbors, or skirts kept to the coarser ground's height.
+
+### 28.4 Motion and a tile arriving in view
+
+The flight of the robust tour: from a settled view 200 blocks up, 320 blocks south at 16 blocks a second, a frame of
+the whole screen every 4 ticks, 100 frames; the tour's capture follows at the far end.
+
+- **The box rule opened a pit in motion.** With near terrain's box as the join, the default before these runs,
+  distant terrain gave a place up as soon as the server had sent its cubes, before near terrain had meshed them.
+  Every frame of the flight held such ground: in the box view, which marks it magenta, a band ahead of near terrain
+  in all 100 frames, 729 pixels at the median and 17,064 at most; in the normal look a pit walled by distant columns
+  in strata colors ahead of near terrain, where the flight with distant terrain off shows near terrain ending in fog
+  (ledger runs 475 and 482).
+- **The coverage map closes it.** With near terrain's coverage map, distant terrain gives a column up only once near
+  terrain has meshed its surface; the same flight shows no pit in any frame (run 494). The map is now the default
+  join while distant terrain is drawn (`CoverageMap.wanted`; `-Dquadrature.coverage=false` gives the box rule).
+  Its cost, worked out when what is held changes and no oftener than every twenty frames (VERIFICATION, Coverage
+  brought up to date: 0.18 to 0.46 ms a pass at the mean), now comes with distant terrain; section 27's runs were
+  made under the box rule.
+- **The water join under the map** (run 513, the water tour of 21.3, the map against the box on one build): no hole
+  and no bright water in the sea views under either; five views within `near`; in sea-east 90,203 pixels at most 9
+  levels apart, a band of near terrain's outer columns where the map gives the water to distant terrain and the box
+  gave it to near terrain: one surface, the step between near and distant water.
+- **It opened distant columns into caves**, which the box had kept out: from a cave, the surface band above is not
+  meshed, the column read as waiting, and distant terrain drew every height of it, the whole view a column's side
+  (run 498). Near terrain now also holds what lies under a known surface band where the band waits or lies outside
+  its box (`CoverageMap.held`, read by the draw from a second channel of the map's texture); ground near terrain has
+  not meshed is still distant terrain's.
+- **The view at the flight's end repeats.** Two runs of the flight under the box rule ended on views 15 pixels
+  apart, and the settled view before it 1 pixel apart (run 475).
+- **Tiles arriving in view.** As the rings moved with the flight, up to 146 wanted tiles were not yet stored at once
+  (the summaries' 1,008 wanted against 862 stored), and all were stored within 5 s of its end; no frame shows a
+  hole where they were missing. A tile's fade over 24 frames is shorter than the 4 ticks between frames and is not
+  resolved.
+
+### 28.5 Underground and the hand
+
+The robust tour with distant terrain on and off (run 475 on b976ea1, and run 509 on the current system against a run
+with it off on 9142a1e):
+
+- **A chasm** (inside, 40 blocks up, looking along it): on and off identical on every pixel, in every pair.
+- **A large cave** (44 blocks up, the cave running past near terrain's box): near terrain is unchanged where it
+  draws. Of the pixels that change, about 141,500 (141,646 and 141,423) lie where the run with distant terrain off
+  shows the sky or the void past the box, which distant columns close with it on; of the rest, 96% and 94% are nearer
+  the fog's color in the run with it off: near terrain past 144 blocks, which the game fogs from three quarters of the view distance and the
+  shared fog from 384 blocks.
+- **The hand** (creative mode, a pickaxe held, standing over the sea with distant land beyond; the whole screen 12 s
+  after the view's jump): no pixel of the hand or of the hotbar's items changes between distant terrain on and off,
+  on both builds compared. The hand is drawn after the depth is cleared and over everything distant terrain draws.
+
+### 28.6 A short view distance
+
+The short tour at 4 chunks across, with Cubature's vertical distance at 12: the sea, the land and the flight (runs
+511 and, after the fix, 514).
+
+- **The game's fog hid all of distant terrain.** Distant terrain drew 396 tiles, 2.96 ms of its GPU timer, and none
+  showed: the game's fog stayed at 48 to 64 blocks. The shared fog replaced the game's only where its end was the
+  view distance times sixteen, but Cubature makes the far plane, and so the fog's end, the larger of the view
+  distance and its vertical one, 192 blocks here. The game's world fog is now known by its shape, linear from three
+  quarters of its end (`WorldFog`); blindness, a dimension's ground fog, water, lava and clouds stay the game's.
+- **After it**, distant terrain begins where near terrain's 64 blocks end, under the one fog, with no band of sky,
+  and the flight's 100 frames show no pit or wall: the coverage map hands the ground over as near terrain meshes it.
+
+### 28.7 The shaded path's water after the targets
+
+The robust tour with the targets written (`quadrature.gbuffer`, `quadrature.distant.shaded=on`, images of the
+targets beside a frame 60 s after each jump), the stage not shown, on the current system, against the forward run
+of the same build (runs 509 and 510). Water is laid in the water set at near terrain's translucent pass, after the
+targets (21.2, 21.5).
+
+- **The targets under distant water hold the bed.** Over the sea view's 409,600 pixels of water below the horizon
+  the albedo target reads gray, 118, 115, 113 at the mean, and none is bluish; the normal target shows the bed's
+  shelf edges under the flat surface; depth follows the bed.
+- **The player's picture is the forward one but at the join.** The land, the chasm and the hand are identical on
+  every pixel, and the sea view's water differs by at most 6 levels over 330,534 pixels. The view at the flight's end
+  differs by 10,469 pixels in a band along near terrain's far edge, where the coverage map's outer columns hand
+  ground over, and the cave by 979 single pixels. Whether that band is a run's variance at the join was not shown:
+  the shaded path ran once on this build.
+- **A dark strip on the way.** With the coverage map read under a band's floor (28.4), the floor was first compared
+  in world heights with fragment heights measured from the view's origin, and over the sea near terrain held distant
+  water in its outer ring where near water was not meshed: a dark strip of 4,710 pixels along one edge of the box,
+  on both paths (run 507). With the origin's height added back, and a place held under a waiting band only while the
+  eye is under it too, the strip is gone (0 pixels) and the sea view stands 828 pixels from the box rule's, single
+  pixels along the join (run 509).
+
+### 28.8 What changed, and what is open
+
+Changed in Quadrature by these runs, each with tests where its rule is in `core`:
+
+- Distant terrain lets every tile go and deletes its arena's pages from the client tick when no world is open or the
+  open world offers no terrain preview.
+- Near terrain's coverage map is the join while distant terrain is drawn, in place of the box of held cubes
+  (`CoverageMap.wanted`); it holds what lies under a known surface band from below the band (`CoverageMap.held`),
+  read by the draw in world heights.
+- The shared fog knows the game's world fog by its shape (`WorldFog`), so it replaces it whatever the far plane.
+- Three diagnostics for tours: `quadrature.test.rejoin` (with the server's entry), `quadrature.test.screenShots`
+  and `quadrature.test.flight`.
+
+Open:
+
+- Walls for 2 to 5 s after a far jump, between the first finer tiles and coarser kept ground (28.3).
+- A capture in a world with no preview cannot wait on distant terrain (28.2); it asks the cube source to say that no
+  preview will come.
+- The flight's frames are 4 ticks apart and do not resolve a tile's fade over 24 frames.
+- Whether images near the join show, and the rest of section 14, were not looked at here.
+- Workbench: the tour runner refuses a tour whose `viewDistance` is a number (the format allows it), so the short
+  tour sets the distance by `--view`; `drive.tour-lint`'s built-in rules refuse `kick`, which the trip tour uses on
+  purpose.
+
 ## 29. Settings and tiers
 
 Work order P4-B5, service S10. The tier benchmark (ARCHITECTURE 12.1.1) sets distant terrain's reach and its quality
