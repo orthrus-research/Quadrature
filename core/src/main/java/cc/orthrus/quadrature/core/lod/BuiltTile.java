@@ -26,6 +26,8 @@ public final class BuiltTile {
     private int maximumY;
     private long sampleNanos;
     private long meshNanos;
+    private long overlayVersion;
+    private boolean replaces;
 
     /** Takes a mesh's faces and tints, replacing what this held. */
     public void set(long key, long generation, TileMesh mesh, long sampleNanos, long meshNanos) {
@@ -33,6 +35,8 @@ public final class BuiltTile {
         this.generation = generation;
         this.sampleNanos = sampleNanos;
         this.meshNanos = meshNanos;
+        overlayVersion = 0;
+        replaces = false;
         faces = mesh.faces();
         minimumY = mesh.minimumY();
         maximumY = mesh.maximumY();
@@ -52,6 +56,23 @@ public final class BuiltTile {
             groupOffset[group] = mesh.offset(group);
             groupCount[group] = mesh.count(group);
         }
+    }
+
+    /**
+     * Which patch of the overlay of edits the mesh holds, 0 for none, and whether it is the tile meshed again for a
+     * patch, to take the place of the one stored. Set after {@link #set}, which clears both.
+     */
+    public void overlay(long version, boolean replacing) {
+        overlayVersion = version;
+        replaces = replacing;
+    }
+
+    public long overlayVersion() {
+        return overlayVersion;
+    }
+
+    public boolean replaces() {
+        return replaces;
     }
 
     public long key() {

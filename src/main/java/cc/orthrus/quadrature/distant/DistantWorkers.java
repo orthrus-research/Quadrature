@@ -7,7 +7,10 @@ import cc.orthrus.quadrature.core.lod.RunTile;
 import cc.orthrus.quadrature.core.lod.TileKey;
 import cc.orthrus.quadrature.core.lod.TileMesh;
 
+import cc.orthrus.quadrature.core.lod.RunPatch;
+
 import io.github.opencubicchunks.cubicchunks.api.client.IClientPreviewWork;
+import io.github.opencubicchunks.cubicchunks.api.farview.FarPatch;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.TerrainPreviewWithdrawnException;
 
@@ -15,6 +18,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.world.biome.Biome;
 
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,6 +38,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>A task samples one tile with its apron from the terrain preview, joins its buried strata,
  * meshes it, and leaves the result in a queue the client thread empties. Each thread keeps one
  * tile, mesher and mesh for all its tasks.
+ *
+ * <p>A task given a patch of the overlay of edits (DISTANT 25) lays it over the tile before it joins
+ * the strata, and keeps a copy of the result: a later patch of the same tile is laid over that copy
+ * without sampling again, since a later patch holds every span an earlier one did.
  */
 final class DistantWorkers {
 
@@ -54,8 +62,10 @@ final class DistantWorkers {
         }
     }
 
-    private static final class Scratch implements ICubicTerrainPreview.ColumnConsumer {
+    private static final class Scratch implements ICubicTerrainPreview.ColumnConsumer, FarPatch.Reader {
         final RunTile tile;
+        final RunTile merged;
+        final RunPatch patch = new RunPatch();
         final RunMesher mesher = new RunMesher();
         final TileMesh mesh = new TileMesh();
         final DistantMaterials materials;
@@ -65,7 +75,23 @@ final class DistantWorkers {
 
         Scratch(int floorY, int ceilingY, DistantMaterials materials) {
             tile = new RunTile(floorY, ceilingY);
+            merged = new RunTile(floorY, ceilingY);
             this.materials = materials;
+        }
+
+        @Override
+        public void span(int cellX, int cellZ, int bottomY, int topYExclusive) {
+            patch.beginSpan(RunTile.column(cellX, cellZ), bottomY, topYExclusive);
+        }
+
+        @Override
+        public void run(int bottomY, int topYExclusive, IBlockState state) {
+            if (state != lastState) {
+                lastState = state;
+                lastKind = DistantMaterials.kind(state);
+                lastMaterial = lastKind == RunTile.AIR ? 0 : materials.index(state);
+            }
+            patch.addRun(topYExclusive, lastMaterial, lastKind);
         }
 
         @Override
@@ -91,17 +117,21 @@ final class DistantWorkers {
     private final class Request implements IClientPreviewWork.Job {
         final long key;
         final long generation;
+        final FarPatch patch;
+        final boolean replaces;
         final AtomicBoolean told = new AtomicBoolean();
         IClientPreviewWork.Task task;
 
-        Request(long key, long generation) {
+        Request(long key, long generation, FarPatch patch, boolean replaces) {
             this.key = key;
             this.generation = generation;
+            this.patch = patch;
+            this.replaces = replaces;
         }
 
         @Override
         public void run(ICubicTerrainPreview.Sampler sampler, IClientPreviewWork.Task running) {
-            DistantWorkers.this.run(sampler, key, generation, this, running);
+            DistantWorkers.this.run(sampler, key, generation, patch, replaces, this, running);
         }
     }
 
@@ -115,6 +145,8 @@ final class DistantWorkers {
     private final ConcurrentLinkedQueue<BuiltTile> spare = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<Ended> ended = new ConcurrentLinkedQueue<>();
     private final java.util.Set<Long> abandoned = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** The tiles with an overlay, as last merged and joined: what a later patch is laid over. */
+    private final ConcurrentHashMap<Long, RunTile> kept = new ConcurrentHashMap<>();
     private final DistantMaterials materials;
     private final int floorY;
     private final int ceilingY;
@@ -152,8 +184,16 @@ final class DistantWorkers {
      * are handed in in the schedule's order, which is the order they run in.
      */
     void submit(ICubicTerrainPreview preview, long key, long generation) {
+        submit(preview, key, generation, null, false);
+    }
+
+    /**
+     * As {@link #submit(ICubicTerrainPreview, long, long)}, laying a patch of the overlay over the tile when one is
+     * given; with {@code replaces}, the tile is meshed again to take the place of the one stored.
+     */
+    void submit(ICubicTerrainPreview preview, long key, long generation, FarPatch patch, boolean replaces) {
         if (work != null) {
-            Request request = new Request(key, generation);
+            Request request = new Request(key, generation, patch, replaces);
             requests.put(key, request);
             request.task = work.submit(order++, request);
             return;
@@ -167,7 +207,7 @@ final class DistantWorkers {
                 return thread;
             });
         }
-        pool.execute(() -> run(preview.createTerrainPreviewSampler(), key, generation, null, null));
+        pool.execute(() -> run(preview.createTerrainPreviewSampler(), key, generation, patch, replaces, null, null));
     }
 
     /**
@@ -199,8 +239,8 @@ final class DistantWorkers {
         }
     }
 
-    private void run(ICubicTerrainPreview.Sampler sampler, long key, long generation, Request request,
-        IClientPreviewWork.Task task) {
+    private void run(ICubicTerrainPreview.Sampler sampler, long key, long generation, FarPatch patch, boolean replaces,
+        Request request, IClientPreviewWork.Task task) {
         try {
             Scratch own = scratch.get();
             int level = TileKey.level(key);
@@ -208,41 +248,44 @@ final class DistantWorkers {
             int originX = Math.toIntExact(TileKey.originX(key));
             int originZ = Math.toIntExact(TileKey.originZ(key));
             long started = System.nanoTime();
-            own.tile.reset(level, originX, originZ);
             own.lastState = null;
-            // Each cell is sampled at its middle, with the cell's width as its footprint.
-            for (int z = -1; z <= RunTile.CELLS; z++) {
-                if (task != null) {
-                    if (task.cancelled()) {
-                        // Cancelled, or its preview gone: the client thread tells its end if this cannot.
-                        tell(request, new Ended(key, generation, true));
-                        return;
-                    }
-                    // Where the governor has lowered how many tiles may run, this one waits its turn.
-                    task.checkpoint();
-                } else if (abandoned.contains(key)) {
-                    // The tile left every ring while it was being sampled: stop here.
-                    abandoned.remove(key);
-                    ended.add(new Ended(key, generation, true));
+            RunTile before = patch == null ? null : kept.get(key);
+            if (before != null) {
+                // The overlay was laid over this tile before: the new patch goes over that, with no sampling.
+                own.tile.copyFrom(before);
+            } else {
+                own.tile.reset(level, originX, originZ);
+                if (!sample(sampler, key, generation, request, task, own, cell, originX, originZ)) {
                     return;
                 }
-                for (int x = -1; x <= RunTile.CELLS; x++) {
-                    sampler.sampleColumn(originX + x * cell + cell / 2, originZ + z * cell + cell / 2, cell, own);
-                }
+                own.tile.finish();
             }
-            own.tile.finish();
             long sampled = System.nanoTime();
-            own.tile.collapseBuried();
-            own.mesher.mesh(own.tile, own.mesh);
-            BuiltTile result = spare.poll();
-            if (result == null) {
-                result = new BuiltTile();
+            RunTile result = own.tile;
+            if (patch != null) {
+                own.patch.reset(key, patch.version());
+                patch.read(own);
+                own.patch.finish();
+                own.patch.apply(own.tile, own.merged);
+                result = own.merged;
             }
-            result.set(key, generation, own.mesh, sampled - started, System.nanoTime() - sampled);
+            result.collapseBuried();
+            if (patch != null) {
+                RunTile copy = new RunTile(floorY, ceilingY);
+                copy.copyFrom(result);
+                kept.put(key, copy);
+            }
+            own.mesher.mesh(result, own.mesh);
+            BuiltTile built = spare.poll();
+            if (built == null) {
+                built = new BuiltTile();
+            }
+            built.set(key, generation, own.mesh, sampled - started, System.nanoTime() - sampled);
+            built.overlay(patch == null ? 0 : patch.version(), replaces);
             if (request == null || request.told.compareAndSet(false, true)) {
-                built.add(result);
+                this.built.add(built);
             } else {
-                spare.add(result);
+                spare.add(built);
             }
         } catch (TerrainPreviewWithdrawnException | InterruptedException withdrawn) {
             // The world is closing or was replaced: the tile is dropped and nothing is wrong.
@@ -256,6 +299,36 @@ final class DistantWorkers {
             }
             tell(request, new Ended(key, generation, false));
         }
+    }
+
+    /**
+     * Samples a tile's columns into the thread's tile.
+     *
+     * @return false when the task was stopped, its end told
+     */
+    private boolean sample(ICubicTerrainPreview.Sampler sampler, long key, long generation, Request request,
+        IClientPreviewWork.Task task, Scratch own, int cell, int originX, int originZ) throws InterruptedException {
+        // Each cell is sampled at its middle, with the cell's width as its footprint.
+        for (int z = -1; z <= RunTile.CELLS; z++) {
+            if (task != null) {
+                if (task.cancelled()) {
+                    // Cancelled, or its preview gone: the client thread tells its end if this cannot.
+                    tell(request, new Ended(key, generation, true));
+                    return false;
+                }
+                // Where the governor has lowered how many tiles may run, this one waits its turn.
+                task.checkpoint();
+            } else if (abandoned.contains(key)) {
+                // The tile left every ring while it was being sampled: stop here.
+                abandoned.remove(key);
+                ended.add(new Ended(key, generation, true));
+                return false;
+            }
+            for (int x = -1; x <= RunTile.CELLS; x++) {
+                sampler.sampleColumn(originX + x * cell + cell / 2, originZ + z * cell + cell / 2, cell, own);
+            }
+        }
+        return true;
     }
 
     /** Tells a tile's end, once: a tile on Cubature's pool may already have been told by the client thread. */
@@ -298,6 +371,21 @@ final class DistantWorkers {
     /** The next task that ended without a tile, or null. */
     Ended takeEnded() {
         return ended.poll();
+    }
+
+    /** Lets a tile's kept copy go: the tile was let go, or is not drawn with its overlay. */
+    void forgetKept(long key) {
+        kept.remove(key);
+    }
+
+    /** Lets every kept copy go: a new world. */
+    void clearKept() {
+        kept.clear();
+    }
+
+    /** Tiles whose merged runs are kept. */
+    int keptTiles() {
+        return kept.size();
     }
 
     void recycle(BuiltTile tile) {

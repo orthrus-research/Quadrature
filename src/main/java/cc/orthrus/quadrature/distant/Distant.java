@@ -9,6 +9,7 @@ import cc.orthrus.quadrature.core.view.ShadingTargets;
 import cc.orthrus.quadrature.core.lod.FaceRecord;
 import cc.orthrus.quadrature.core.lod.FarEdge;
 import cc.orthrus.quadrature.core.lod.NearCover;
+import cc.orthrus.quadrature.core.lod.OverlayTiles;
 import cc.orthrus.quadrature.core.lod.Travel;
 import cc.orthrus.quadrature.core.lod.Rings;
 import cc.orthrus.quadrature.core.lod.TileCulling;
@@ -24,6 +25,8 @@ import cc.orthrus.quadrature.terrain.TerrainHook;
 
 import io.github.opencubicchunks.cubicchunks.api.client.CubeSource;
 import io.github.opencubicchunks.cubicchunks.api.client.ICubeSource;
+import io.github.opencubicchunks.cubicchunks.api.farview.FarPatch;
+import io.github.opencubicchunks.cubicchunks.api.farview.IFarView;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
 import io.github.opencubicchunks.cubicchunks.core.CubicChunksConfig;
 
@@ -95,6 +98,19 @@ final class Distant {
     private final View view = new View();
     private final Long2ObjectOpenHashMap<Resident> residents = new Long2ObjectOpenHashMap<>();
     private final LongOpenHashSet inFlight = new LongOpenHashSet();
+    /** The overlay of edits (DISTANT 25): what the server's index gives each tile, the patches held and drawn. */
+    private final OverlayTiles<FarPatch> overlay = new OverlayTiles<>(DistantSettings.OVERLAY_PER_SECOND,
+        DistantSettings.OVERLAY_AT_ONCE, 10_000_000_000L);
+    /** Stored tiles being merged and meshed again for a newer patch. */
+    private final LongOpenHashSet remerging = new LongOpenHashSet();
+    private final long[] overlayAsk = new long[64];
+    private long farStamp = Long.MIN_VALUE;
+    private boolean farScan = true;
+    private int remergeRoom;
+    private int overlayWaiting;
+    private long overlayDrawn;
+    private long overlayRemerged;
+    private boolean overlayOffered;
     private final float[] modelView = new float[16];
     private final float[] projection = new float[16];
     private final float[] nearBox = new float[6];
@@ -283,6 +299,7 @@ final class Distant {
         takeEnded();
         takeBuilt();
         select();
+        overlayFrame();
         if (travel.awaitsWhole() && whole(viewer)) {
             travel.whole();
             passCaptured = true;
@@ -298,7 +315,7 @@ final class Distant {
                 break;
             }
             inFlight.add(key);
-            workers.submit(preview, key, schedule.generation());
+            workers.submit(preview, key, schedule.generation(), overlay.patch(key), false);
         }
         materials.refresh();
         list();
@@ -497,6 +514,13 @@ final class Distant {
         joinApart = 0;
         schedule.reset();
         release();
+        overlay.reset();
+        remerging.clear();
+        farStamp = Long.MIN_VALUE;
+        farScan = true;
+        if (workers != null) {
+            workers.clearKept();
+        }
         selectedX = Long.MIN_VALUE;
         selectedZ = Long.MIN_VALUE;
     }
@@ -571,8 +595,9 @@ final class Distant {
         cubesSettled = source.settled(20);
         boxHere = Travel.around(source.heldBox(), (int) Math.floor(viewer.posX / 16),
             (int) Math.floor(viewer.posY / 16), (int) Math.floor(viewer.posZ / 16));
+        overlayWaiting = overlay.pending(schedule::wanted, key -> residents.containsKey(key) && schedule.drawn(key));
         boolean settled = waitingTiles == 0 && buildingTiles == 0 && keptTiles == 0 && !fadingTiles
-            && nearWaiting == 0 && cubesSettled && boxHere;
+            && nearWaiting == 0 && cubesSettled && boxHere && overlayWaiting == 0;
         settledPasses = settled ? settledPasses + 1 : 0;
         DistantHook.settledPasses(settledPasses);
     }
@@ -591,9 +616,9 @@ final class Distant {
         if (preview == null) {
             return "distant terrain has no terrain preview to draw from";
         }
-        return String.format("tiles still to come %d, being built %d, kept past the rings %d, fading in %s; near terrain "
-                + "cubes waiting %d; cube source %s, held box %s; settled for %d passes", waitingTiles, buildingTiles,
-            keptTiles, fadingTiles ? "yes" : "no", nearWaiting, cubesSettled ? "settled" : "not settled",
+        return String.format("tiles still to come %d, being built %d, kept past the rings %d, fading in %s, overlay "
+                + "patches to come %d; near terrain cubes waiting %d; cube source %s, held box %s; settled for %d passes",
+            waitingTiles, buildingTiles, keptTiles, fadingTiles ? "yes" : "no", overlayWaiting, nearWaiting, cubesSettled ? "settled" : "not settled",
             boxHere ? "around the viewer" : "elsewhere", settledPasses);
     }
 
@@ -604,6 +629,7 @@ final class Distant {
                 inFlight.remove(end.key);
             }
             workers.settled(end.key);
+            remerging.remove(end.key);
             // An abandoned tile that is wanted again by now goes back in the queue; a failed one does not.
             schedule.failed(end.key, end.generation, end.withdrawn);
             if (end.withdrawn) {
@@ -624,6 +650,14 @@ final class Distant {
                 break;
             }
             long key = tile.key();
+            if (tile.replaces()) {
+                workers.settled(key);
+                remerging.remove(key);
+                replace(tile);
+                workers.recycle(tile);
+                spent = System.nanoTime() - started;
+                continue;
+            }
             if (tile.generation() == schedule.generation()) {
                 inFlight.remove(key);
             }
@@ -638,33 +672,141 @@ final class Distant {
                     schedule.failed(key, tile.generation(), false);
                     tilesRefused++;
                 } else {
-                    Resident resident = new Resident();
-                    resident.block = block;
-                    resident.bytes = tile.bytes();
-                    resident.page = DistantArena.page(block);
-                    resident.firstFace = (int) (arena.offset(block) / FaceRecord.BYTES);
-                    resident.tintWord = (int) ((arena.offset(block) + (long) tile.faces() * FaceRecord.BYTES) / 4);
-                    resident.faces = tile.faces();
-                    resident.minimumY = tile.minimumY();
-                    resident.maximumY = tile.maximumY();
+                    Resident resident = resident(tile, block);
                     resident.placedFrame = frame;
                     lastPlacedFrame = frame;
-                    for (int group = 0; group < TileMesh.GROUPS; group++) {
-                        resident.groupOffset[group] = tile.groupOffset(group);
-                        resident.groupCount[group] = tile.groupCount(group);
-                    }
                     residents.put(key, resident);
                     schedule.placed(key);
                     tilesPlaced++;
+                    overlayShown(key, tile, "built");
                 }
             } else {
                 tilesAbandoned++;
+                workers.forgetKept(key);
             }
             workers.recycle(tile);
             spent = System.nanoTime() - started;
         }
         placeNanos += spent;
         mostPlaceNanos = Math.max(mostPlaceNanos, spent);
+    }
+
+    /** Where a stored tile lies in the arena and what a draw needs of it. */
+    private Resident resident(BuiltTile tile, long block) {
+        Resident resident = new Resident();
+        resident.block = block;
+        resident.bytes = tile.bytes();
+        resident.page = DistantArena.page(block);
+        resident.firstFace = (int) (arena.offset(block) / FaceRecord.BYTES);
+        resident.tintWord = (int) ((arena.offset(block) + (long) tile.faces() * FaceRecord.BYTES) / 4);
+        resident.faces = tile.faces();
+        resident.minimumY = tile.minimumY();
+        resident.maximumY = tile.maximumY();
+        for (int group = 0; group < TileMesh.GROUPS; group++) {
+            resident.groupOffset[group] = tile.groupOffset(group);
+            resident.groupCount[group] = tile.groupCount(group);
+        }
+        return resident;
+    }
+
+    /**
+     * A stored tile meshed again for a newer patch of the overlay takes the old mesh's place, without fading in again.
+     * One whose tile was let go meanwhile, or of another world, is dropped; one the arena has no room for leaves the
+     * old mesh drawn, and is tried again with the next patch.
+     */
+    private void replace(BuiltTile tile) {
+        long key = tile.key();
+        Resident old = residents.get(key);
+        if (tile.generation() != schedule.generation() || old == null || !schedule.drawn(key)) {
+            if (old == null) {
+                workers.forgetKept(key);
+            }
+            return;
+        }
+        long block = arena.place(tile);
+        if (block < 0) {
+            tilesRefused++;
+            return;
+        }
+        Resident resident = resident(tile, block);
+        resident.placedFrame = old.placedFrame;
+        arena.free(old.block, old.bytes, frame);
+        residents.put(key, resident);
+        overlayRemerged++;
+        overlayShown(key, tile, "merged again");
+    }
+
+    /** A tile is drawn with the patch its mesh holds. */
+    private void overlayShown(long key, BuiltTile tile, String how) {
+        long version = tile.overlayVersion();
+        overlay.shown(key, version);
+        if (version > 0) {
+            overlayDrawn++;
+            if (DistantSettings.OVERLAY_LOG) {
+                Quadrature.LOGGER.info("Distant overlay: tile level {} at {} {} drawn with patch v{} ({}, sampled {} ms, "
+                        + "meshed {} ms) at {} (epoch ms)", TileKey.level(key), TileKey.x(key), TileKey.z(key), version,
+                    how, String.format("%.1f", tile.sampleNanos() / 1e6), String.format("%.1f", tile.meshNanos() / 1e6),
+                    System.currentTimeMillis());
+            }
+        }
+    }
+
+    /**
+     * Once a pass, the overlay of edits (DISTANT 25): states the square the rings draw to the server's far view, reads
+     * the index's versions for the selection when they or the selection moved, takes the patches that arrived (a
+     * patch for a tile no longer wanted is dropped), asks for the next ones, nearest first within the budget, and
+     * hands stored tiles drawn with an older patch to be merged and meshed again, two a pass.
+     */
+    private void overlayFrame() {
+        IFarView far = DistantSettings.OVERLAY ? source.farView() : null;
+        if (far == null || !far.offered()) {
+            if (overlayOffered) {
+                overlayOffered = false;
+                overlay.reset();
+                farStamp = Long.MIN_VALUE;
+            }
+            return;
+        }
+        if (!overlayOffered) {
+            overlayOffered = true;
+            farScan = true;
+            Quadrature.LOGGER.info("Distant terrain: the server offers the overlay of edits; patches are asked for "
+                + "{} a second at most, {} at once.", DistantSettings.OVERLAY_PER_SECOND, DistantSettings.OVERLAY_AT_ONCE);
+        }
+        far.interest((int) ringsCameraX, (int) ringsCameraZ, (int) Math.min(Integer.MAX_VALUE, Math.max(0, drawnTo)));
+        if (far.stamp() != farStamp || farScan) {
+            farStamp = far.stamp();
+            farScan = false;
+            for (int i = 0; i < rings.count(); i++) {
+                long key = rings.tile(i);
+                overlay.indexed(key, far.editVersion(TileKey.level(key), TileKey.x(key), TileKey.z(key)));
+            }
+        }
+        for (FarPatch patch = far.poll(); patch != null; patch = far.poll()) {
+            if (patch.level() >= LEVELS) {
+                continue;
+            }
+            long key = TileKey.of(patch.level(), patch.tileX(), patch.tileZ());
+            boolean kept = overlay.arrived(key, patch.version(), patch, schedule.wanted(key));
+            if (DistantSettings.OVERLAY_LOG) {
+                Quadrature.LOGGER.info("Distant overlay: patch of tile level {} at {} {} v{}, {} cells, {} at {} (epoch ms)",
+                    patch.level(), patch.tileX(), patch.tileZ(), patch.version(), patch.cells(),
+                    kept ? "kept" : "dropped", System.currentTimeMillis());
+            }
+        }
+        int asked = overlay.ask(schedule::wanted, view.originX(), view.originZ(), System.nanoTime(), overlayAsk);
+        for (int i = 0; i < asked; i++) {
+            long key = overlayAsk[i];
+            far.request(TileKey.level(key), TileKey.x(key), TileKey.z(key));
+        }
+        remergeRoom = 2;
+        overlay.stale(key -> {
+            if (remergeRoom > 0 && residents.containsKey(key) && schedule.drawn(key) && !inFlight.contains(key)
+                && remerging.add(key)) {
+                remergeRoom--;
+                workers.submit(preview, key, schedule.generation(), overlay.patch(key), true);
+            }
+        });
     }
 
     /** Selects the rings again once the camera has moved far enough, and abandons what left them. */
@@ -688,6 +830,7 @@ final class Distant {
             drawnTo = rings.drawnTo();
         }
         schedule.want(rings);
+        farScan = true;
         for (LongIterator it = inFlight.iterator(); it.hasNext();) {
             long key = it.nextLong();
             if (!schedule.wanted(key)) {
@@ -717,10 +860,15 @@ final class Distant {
     private void release() {
         ArrayList<Long> released = schedule.takeReleased();
         for (int i = 0; i < released.size(); i++) {
-            Resident resident = residents.remove(released.get(i).longValue());
+            long key = released.get(i).longValue();
+            Resident resident = residents.remove(key);
             if (resident != null) {
                 arena.free(resident.block, resident.bytes, frame);
                 tilesEvicted++;
+            }
+            overlay.forget(key);
+            if (workers != null) {
+                workers.forgetKept(key);
             }
         }
         released.clear();
@@ -849,6 +997,9 @@ final class Distant {
                 schedule.retire(key);
                 arena.free(resident.block, resident.bytes, frame);
                 tilesSpared++;
+                // Built again if its cover goes, with the patch held; its merged runs are let go meanwhile.
+                overlay.shown(key, 0);
+                workers.forgetKept(key);
             }
         }
         spared.clear();
@@ -1041,6 +1192,12 @@ final class Distant {
                 + "failed %d, refused for room %d, let go %d; storing %.3f ms a frame at most", tilesBuilt,
             tilesBuilt == 0 ? 0.0 : sampleNanos / 1e6 / tilesBuilt, tilesBuilt == 0 ? 0.0 : meshNanos / 1e6 / tilesBuilt,
             tilesPlaced, tilesAbandoned, tilesFailed, tilesRefused, tilesEvicted, mostPlaceNanos / 1e6));
+        line.append(!overlayOffered ? String.format("%n  overlay of edits: %s", DistantSettings.OVERLAY
+                ? "not offered by the server" : "off")
+            : String.format("%n  overlay of edits: %d tiles known, %d patches asked, %d kept, %d dropped, %d lost, %d on "
+                    + "their way; %d tiles drawn with a patch, %d of them merged again; %d to come; merged runs kept for "
+                    + "%d tiles", overlay.size(), overlay.requested(), overlay.arrived(), overlay.dropped(), overlay.lost(),
+                overlay.onTheirWay(), overlayDrawn, overlayRemerged, overlayWaiting, workers.keptTiles()));
         line.append(String.format("%n  arena: %d pages, %.1f MiB used of %.0f, %.1f MiB waiting on a fence; "
                 + "materials %d", arena.pages(), arena.usedBytes() / 1048576.0, arena.capacityBytes() / 1048576.0,
             arena.pendingBytes() / 1048576.0, materials.size()));
