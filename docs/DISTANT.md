@@ -1705,12 +1705,12 @@ its band, and the tiles inside its hole past the band, 16 a level at a reach of 
 (`Rings.fill`, `Rings.filling`). A fill tile lies over ground the finer levels draw and is
 drawn only until they do.
 
-**By place, not by tile.** The finest shown tile over a place draws it (shown: stored, wanted
-and past its fading in). A coarser tile draws a place only where no finer level has a shown
-tile; the one exception is a band, where a level's band tile and the shown tile of the next
-finer level under it are both drawn and fade into each other. Nothing waits: a finer tile is
-seen as soon as it is shown, and the coarser tile under it goes on drawing the ground beside
-it. So tiles may arrive in any order.
+**By place, not by tile.** The finest shown tile over a place draws it (shown: stored, wanted,
+meeting the ground beside it (28.3) and past its fading in). A coarser tile draws a place only
+where no finer level has a shown tile; the one exception is a band, where a level's band tile
+and the shown tile of the next finer level under it are both drawn and fade into each other. A
+finer tile is seen as soon as it is shown, and the coarser tile under it goes on drawing the
+ground beside it. So tiles may arrive in any order.
 
 The draw decides it for each fragment. Each level has one bit for each tile of its square,
 set when the tile is shown (`Cover.masks`: 144 bits a level, 40 words for eight levels, sent
@@ -1736,11 +1736,14 @@ which holds no other tile back and is asked about again at the next selection. L
 tiles go leaves the same places drawn, which the tests check. In steady travel, where the
 finer levels are already stored when a hole moves, fill tiles are neither sampled nor stored.
 
-**Order** (`quadrature.distant.order`, section 19). `near`, the default: the coarsest level's
-fill tiles, which cover the ground about the viewer out to 8 km, then every level from the
-finest, each nearest first, and last the rest of the coarsest. The finer levels' own fill
-tiles come after the levels that cover them and are spared, so only the coarsest level's are
-built. `coarse`: the coarsest level first, as before.
+**Order** (`quadrature.distant.order`, section 19). `meet`, the default: every level together,
+nearest first, a tile counted nearer by its side less a level 0 tile's, the coarser first where
+two are as near (`Rings.meetFirst`), so the coarser ground a finer tile must meet comes before
+it (28.3). Fill tiles are built in their turn where finer tiles do not yet draw their ground. `near`:
+the coarsest level's fill tiles, which cover the ground about the viewer out to 8 km, then every
+level from the finest, each nearest first, and last the rest of the coarsest; the finer levels'
+own fill tiles come after the levels that cover them and are spared. `coarse`: the coarsest
+level first.
 
 ### 18.2 What it costs
 
@@ -1777,8 +1780,11 @@ tiles are stored, which is before its ring's.
   every place under any stored tile drawn once and no hole at any step. Run in a game in the
   level view and the normal look (28.3): one level a place and no hole at every delay after a
   jump of 2 km.
-- For 2 to 5 s after such a jump, before near terrain has meshed the place, the first finer
-  tiles stand beside coarser kept ground and their columns' sides show as walls (28.3).
+- A tile is shown only once the ground beside it is drawn within a level of its own, kept tiles
+  included, so that its closed sides do not stand over much coarser ground; a kept tile is let go
+  only once what replaces it is shown (28.3, `Meet`). Run in a game after the jump of 2 km: sides of
+  drawn tiles two levels apart, 26 to 90 from 5 to 12 s without the rule, are 0 but at 7 to 10 s,
+  where at most 8 remain, of tiles nothing else could stand in for.
 - How long the first tile takes is not changed by any of this: section 19.
 
 ## 19. Arrival: how long, and in what order
@@ -1813,9 +1819,11 @@ coarse cover from 34 to 40 down to 23 to 25 here; it does not hold coast forms o
 A client in single player borrows the server's generator, whose builds it shares; that was
 not measured.
 
-**Chosen:** the coarsest level's fill tiles, then level 0, then outward (`order=near`). Cold:
-a first picture at 19 seconds, coarse ground to 8 km at 34, full detail about the viewer at
-46, all at about 107. Finest first shows detail 16 seconds sooner and the horizon 55 later.
+**Chosen then:** the coarsest level's fill tiles, then level 0, then outward (`order=near`).
+Cold: a first picture at 19 seconds, coarse ground to 8 km at 34, full detail about the viewer
+at 46, all at about 107. Finest first shows detail 16 seconds sooner and the horizon 55 later.
+Since a tile is shown only beside ground within a level (28.3) the default is `order=meet`,
+which builds that ground first; its cost against `near` is in 28.3.
 
 ### 19.1 The cold start inside Riven: what was found, and a proposal
 
@@ -3312,11 +3320,66 @@ and 1.9 s; the cold join in 134 and 131 s.
   at 0.5 s lie on lines between levels (levels 2 and 3, 2,425 pairs; in the settled view 36,811, the band's
   pattern), so kept tiles over one place do not both draw: the coarser draws (`Cover.keptHidden`). No hole at any
   delay in either look: at 0.5 s the old place's coarse tiles cover the ground under the whole view.
-- **Walls while the new place arrives.** From 2 to 5 s after the jump, before near terrain has meshed the place,
-  the first level 0 tiles stand beside ground still drawn by kept level 3 tiles, whose cells of 8 blocks lie lower,
-  and the finer tiles' column sides show as walls in strata colors (in the level view, red skirts down to the coarse
-  ground). By 12 s near terrain covers the place and no wall is left. Open: what would close them is a finer tile
-  shown only with its neighbors, or skirts kept to the coarser ground's height.
+- **Walls while the new place arrives.** In the runs above, from 2 to 5 s after the jump, before near terrain has
+  meshed the place, the first level 0 tiles stood beside ground still drawn by kept level 3 tiles, whose cells of 8
+  blocks lie lower, and the finer tiles' column sides showed as walls in strata colors (in the level view, red skirts
+  down to the coarse ground). A closed tile is covered on its four sides from its floor to the top of the column
+  beside it (section 2), and against ground of the next level that step is at most one of its cells, as at every
+  ring's edge; against kept level 3 or the coarsest fill tiles it is the whole height between the finer tile's edge
+  and a cell of 8 or 64 blocks, and so is the skirt that shows. Coarse tiles arriving beside kept tiles much finer
+  leave the same wall on the kept side.
+
+**Meeting the ground beside** (`Meet`, `quadrature.distant.meet`, on by default). A stored, wanted tile of level k
+is shown only once, along each of its four sides, the ground just beside it is drawn by a tile of level k - 1 to
+k + 1, kept tiles included, or by none: the bound of one level between neighbors of a restricted quadtree, applied to
+which tiles are shown. Whether a tile meets depends on which others do, so the tiles shown are the largest set of
+which every member meets with only the others drawing; a tile is held back only while its place is drawn without
+it, by a coarser tile over it that is shown or kept, or all of it by finer ones under it, so no hole opens. A tile
+once shown is not taken out again, which would pop it back to coarser ground; where a coarser tile that has just
+met would stand beside it two levels apart, that tile gives way instead. A tile whose place nothing else draws is
+shown whatever lies beside it. A side whose strip finer tiles draw is not asked of the tile over them, so a band
+tile is not held back; a failed tile's ground counts as its own level. A tile fades in from the frame it meets its
+ground, and a kept tile is let go only once what replaces it is shown, not merely stored. The rule is settled when a
+tile is stored or let go or the rings move. `MeetTest` plays the schedule, cover and rule without a game: after five
+far jumps and a cold join in the lab's world no shown tile stands beside ground two levels apart but tiles nothing
+else could stand in for (none on the kept tour's jump), no place drawn turns empty, nothing is held back once whole,
+steps of 32 and 128 blocks build no fill tile, and a failed tile holds nothing back.
+
+**The order that meets it** (`order=meet`, the default since). Under `near`, level 0 comes first and would wait for
+every ring round it: played without a game, the first level 0 tile met after 480 of 520 tiles after the jump and
+715 of 856 cold. Counted nearer by its side less a level 0 tile's, every level's tiles about the camera come with
+the ring of the next coarser level that meets them: the first level 0 tile met after 40 and 50 tiles, all of
+level 0 after 260 and 295.
+
+**Measured, 2026-11-29**, on this instance with the tile store off, so both sides arrive cold, against the same
+build with `meet=off` and `order=near`: the log counts sides of drawn tiles beside ground two or more levels
+coarser, or kept and two finer (ledger runs 526 to 529).
+
+| After the jump | 0.5 s | 2 s | 3 to 4 s | 5 s | 6 s | 7 s | 8 s | 10 s | 12 s | whole |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rule off, normal look | 0 | 0 | 0 | 26 | 43 | 68 | 74 | 82 | 90 | 0 |
+| Rule on, normal look | 0 | 0 | 0 | 0 | 0 | 1 | 6 | 6 | 0 | 0 |
+| Rule off, edges view | 0 | 0 | 0 | 8 | 29 | 37 | 52 | 62 | 68 | 0 |
+| Rule on, edges view | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 8 | 0 | 0 |
+
+- **What is left** at 7 to 10 s is of tiles nothing else could stand in for (4 of 4 and 7 of 8 sides in the edges
+  view): such a tile is shown rather than leave its place empty. No wall shows in the normal look's frames at any
+  delay. The edges view (`quadrature.distant.debug=edges`) colors every face on a tile's outer side; its pixels
+  count real steps at tiles' edges as well, 1,509 to 1,825 in the settled view, and, from 0.5 to 3 s, 4,711 to
+  19,244 of kept level 3 faces that the near join reveals while near terrain arrives, the same with the rule off and
+  on, so they are not walls of arriving tiles.
+- **Holes.** Pixels sky-like at a delay and not in the place's whole frame are the same with the rule off and on to
+  3 s and at 4 and 5 s (6,260, the near join on the hill to the right, where near terrain arrives), then 1,436 to 148
+  with the rule on against 660 to 24 off from 7 to 12 s, on the same hill's near terrain as it meshes; the frames
+  show no hole in distant ground at any delay.
+- **Cost.** After the jump the first level 0 tile is shown at 6.6 to 7.1 s against 4.5 s, all 144 at 16.7 to 17.5 s
+  against 12.5 to 13.7 s, the place whole at 29.4 to 30.7 s against 28.6 to 31.4. Cold, the first level 0 tile at
+  11.7 to 12.6 s against 11.6 to 12.1, all of level 0 at 27.8 to 28.3 s against 20.3 to 21.2, everything stored at
+  134 to 137 s against 130 to 134. Distant terrain's own timer over the jump's summaries: GPU 2.505 ms mean and 4.377 most against 2.474 and
+  4.476; the client thread 1.215 ms mean and 1.742 most against 1.206 and 1.555.
+- **Nothing else changed:** the forest tour against main (dee726b): 6 of 8 views within `near`, two over at 0.27%
+  and 0.13%, their pixels in near terrain's farthest rows (snow cover and shore water), not distant ground (run 530,
+  not repeated).
 
 ### 28.4 Motion and a tile arriving in view
 
@@ -3416,7 +3479,8 @@ Changed in Quadrature by these runs, each with tests where its rule is in `core`
 
 Open:
 
-- Walls for 2 to 5 s after a far jump, between the first finer tiles and coarser kept ground (28.3).
+- After a far jump, up to 8 sides of tiles nothing else could stand in for stand beside ground two levels apart
+  for a few seconds (28.3).
 - A capture in a world with no preview cannot wait on distant terrain (28.2); it asks the cube source to say that no
   preview will come.
 - The flight's frames are 4 ticks apart and do not resolve a tile's fade over 24 frames.

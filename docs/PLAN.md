@@ -242,13 +242,13 @@ reopened.
 | S2 | What players change shows from afar: cubes that differ from generation, reduced to runs and merged into tiles | Built and measured (DISTANT 25): a tower shows from 2 km, stored tiles patched 0.67 s after the build |
 | S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Built and measured on a dedicated server (DISTANT 25.5): 0.012 ms a tick over the minute of a 66-cube fill, reductions off the tick; single player shares the path, not run |
 | S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Built and measured (DISTANT 24); tiles are kept for the overlay's version (DISTANT 25.3) |
-| S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built; parts not run in a game (DISTANT 18.4) |
+| S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built and run in a game (DISTANT 18.4, 28.3): after a far jump sides two levels apart 0 at most delays against 26 to 90, up to 8 left of tiles nothing else stands in for |
 | S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Side faces and the join built and passed on both paths (DISTANT 21.3, 21.5, 21.6); leaves as cutout built and measured (DISTANT 30): level 0's leaves cut out near the join as near terrain's are, coarser levels solid, no GPU time added at 2560 by 1440 |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Measured; bar set (DISTANT 27.5): at the cap nothing added to the median and at most 1.0 ms to the 99th percentile; uncapped at most 0.6 ms on the flight's median, 1.5 ms on its 99th percentile, 1.0 ms on the arrival's and 2.5 ms on the held view's median; for 1280 by 720, the forward path and reach 384, from runs on a shared desktop |
 | S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Measured (DISTANT 27.4): 67 MiB of video memory allocated, 101 MiB with far shadows' reserve, against its 512 MiB line; 232 MiB of live heap at the held view, of the 256 MiB provisional line for all of Quadrature, which is to be revised |
 | S10 | Reach and quality settings tied to the tier benchmark | Reach and quality (P4-B5, DISTANT 29) |
-| S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Run (DISTANT 28); walls for 2 to 5 s after a far jump open |
+| S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Run (DISTANT 28); walls after a far jump taken down to tiles nothing else stands in for (28.3) |
 
 **Lighting (D30, D31).** What gameplay or the server reads is Cubature's; Quadrature produces every shadow and ray
 source, near and distant, and publishes the light's depth view and the ray results as stage resources; Riven supplies
@@ -305,7 +305,7 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   targets hold the bed under distant water and leave the player's picture as the forward one. Fixed on the way: the
   release on leaving and in a world with no preview, near terrain's coverage map as the default join (a flight opened
   a pit under the box rule) read under a surface band from below it, and the shared fog at a short view distance.
-  Open: walls between finer tiles and coarser kept ground for 2 to 5 s after a far jump.
+  The walls after a far jump: see the S5 bullet below.
 - *P4-B2, done:* DISTANT 24. Per-tile versions and tickets in the schedule, kept runs beside each stored tile, and a
   store on disk per world and dimension, checked against the preview by sampling one stored tile again. On the arrival
   tour the first picture after a join came 0.05 s after the preview against 2.5 s cold, every tile was stored at 4.7 s
@@ -321,6 +321,16 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   emitters beside them; emitting runs and emitter records are asked of Riven, and of Cubature's preview interface, by
   requisition. A sweep carrying a shadow height and horizon angles lie near patents in force and are left to the user.
   Nothing is built.
+- *S5, walls after a far jump, built and run:* DISTANT 28.3 (Workbench ledger runs 526 to 530). A stored tile is
+  shown only once the ground beside each side is drawn within a level of its own, kept tiles included (`Meet`), held
+  back only while its place is drawn without it, never taken out once shown; kept tiles are let go once what replaces
+  them is shown; the default order is `meet`, which builds the coarser ground first. On the kept tour, cold on both
+  sides, sides of drawn tiles two levels apart after the 2 km jump fell from 26 to 90 (5 to 12 s) to 0, but 1 to 8 at
+  7 to 10 s, of tiles nothing else could stand in for; no wall or hole in distant ground shows in the frames. Level 0
+  whole after the jump at 16.7 to 17.5 s against 12.5 to 13.7, cold at 28 s against 21; distant terrain's GPU timer
+  unchanged, its client thread 1.74 ms at most against 1.56. The forest tour against main: two views over `near` by
+  near terrain's farthest rows, not repeated. Open: the sides of tiles nothing else stands in for, and a hole check
+  that tells distant ground from near terrain under the near join.
 - *P4-B6, built:* Cubature's integration with Distant Horizons is deleted (a
   requisition, Cubature bc40e5bc and 8923113d): its Mixins and adapters, the server's preview pool, four options, the
   native feed's tick phase, the world message's preview byte, the build's compile-only input and the lab's traces of
