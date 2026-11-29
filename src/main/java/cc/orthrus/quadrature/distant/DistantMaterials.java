@@ -137,8 +137,8 @@ final class DistantMaterials {
             GL45.glTextureParameteri(images, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
             GL45.glTextureParameteri(images, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
             GL45.glTextureParameteri(images, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
-            image(0, null, 0xFFFFFF);
-            image(1, null, 0xFFFFFF);
+            image(0, null, 0xFFFFFF, false);
+            image(1, null, 0xFFFFFF, false);
             // Index 0, no material: a color that shows if it is ever drawn.
             MaterialTable.put(entries, 0, MaterialTable.entry(0xFF00FF, MaterialTable.PLAIN),
                 MaterialTable.entry(0xFF00FF, MaterialTable.PLAIN), 0);
@@ -159,13 +159,15 @@ final class DistantMaterials {
         int from = colored;
         for (int index = colored; index < size; index++) {
             IBlockState state = table.key(index);
+            // A leaf's images keep its clear texels as alpha, for the cut-out near the join.
+            boolean leaf = state.getMaterial() == Material.LEAVES;
             int top;
             int side;
             try {
                 top = color(state, EnumFacing.UP);
-                image(2 * index, colorSprite, colorBy);
+                image(2 * index, colorSprite, colorBy, leaf);
                 side = color(state, EnumFacing.NORTH);
-                image(2 * index + 1, colorSprite, colorBy);
+                image(2 * index + 1, colorSprite, colorBy, leaf);
             } catch (RuntimeException failure) {
                 if (!warned) {
                     warned = true;
@@ -173,8 +175,8 @@ final class DistantMaterials {
                 }
                 top = MaterialTable.entry(0x808080, MaterialTable.PLAIN);
                 side = top;
-                image(2 * index, null, 0xFFFFFF);
-                image(2 * index + 1, null, 0xFFFFFF);
+                image(2 * index, null, 0xFFFFFF, false);
+                image(2 * index + 1, null, 0xFFFFFF, false);
             }
             // The state's number as near terrain numbers it, for the table the two share. Asking
             // near terrain for it fills the state's row there if near terrain has not met the state.
@@ -188,19 +190,25 @@ final class DistantMaterials {
     /**
      * Writes one layer of the images, every level of it: a sprite's first frame, or gray for none.
      * The smaller levels are box means made here ({@link MaterialTable#halve}), so no level is
-     * generated over the whole array when a material is added.
+     * generated over the whole array when a material is added. A leaf's layer keeps its clear
+     * texels as alpha, with the alpha of its smaller levels as the game makes it
+     * ({@link MaterialTable#cutoutImage}, {@link MaterialTable#halveCutout}); every other layer is
+     * opaque, so the alpha test of the cutout layer passes all of it.
      */
-    private void image(int layer, TextureAtlasSprite sprite, int by) {
+    private void image(int layer, TextureAtlasSprite sprite, int by, boolean leaf) {
         if (layer >= imageLayers) {
             return;
         }
-        int[] image = sprite == null || sprite.getFrameCount() == 0
-            ? MaterialTable.image(new int[0], 0, 0, by)
-            : MaterialTable.image(sprite.getFrameTextureData(0)[0], sprite.getIconWidth(), sprite.getIconHeight(), by);
+        boolean none = sprite == null || sprite.getFrameCount() == 0;
+        int[] pixels = none ? new int[0] : sprite.getFrameTextureData(0)[0];
+        int width = none ? 0 : sprite.getIconWidth();
+        int height = none ? 0 : sprite.getIconHeight();
+        int[] image = leaf ? MaterialTable.cutoutImage(pixels, width, height, by)
+            : MaterialTable.image(pixels, width, height, by);
         int side = MaterialTable.IMAGE_SIDE;
         for (int level = 0; level < MaterialTable.IMAGE_LEVELS; level++) {
             if (level > 0) {
-                image = MaterialTable.halve(image, side);
+                image = leaf ? MaterialTable.halveCutout(image, side) : MaterialTable.halve(image, side);
                 side /= 2;
             }
             texels.clear();
@@ -269,7 +277,8 @@ final class DistantMaterials {
         int color = average(quad.getSprite());
         int cover = MaterialTable.FULL_COVER;
         if (state.getMaterial() == Material.LEAVES) {
-            // Leaves are drawn solid, as the game's own are from afar, and in their color: see seenFromAfar.
+            // From afar leaves are solid, as the game's own are, and in their color: see seenFromAfar.
+            // Near the join level 0 cuts them out against their images (DistantProgram).
             cover = cover(quad.getSprite());
             color = seenFromAfar(quad.getSprite());
         }

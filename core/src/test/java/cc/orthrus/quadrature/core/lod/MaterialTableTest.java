@@ -37,6 +37,58 @@ class MaterialTableTest {
     }
 
     @Test
+    void aCutoutImageIsTheSolidImageWithTheSourcesAlphaKept() {
+        // A leaf a third of whose texels are clear, 16 by 16.
+        int[] leaf = new int[MaterialTable.IMAGE_SIDE * MaterialTable.IMAGE_SIDE];
+        for (int i = 0; i < leaf.length; i++) {
+            leaf[i] = i % 3 == 0 ? 0x00000000 : 0xFF3A7F22;
+        }
+        int[] solid = MaterialTable.image(leaf, 16, 16, 0xFFFFFF);
+        int[] cut = MaterialTable.cutoutImage(leaf, 16, 16, 0xFFFFFF);
+        for (int i = 0; i < leaf.length; i++) {
+            assertEquals(solid[i] & 0xFFFFFF, cut[i] & 0xFFFFFF, "color of texel " + i);
+            assertEquals(0xFF, solid[i] >>> 24);
+            assertEquals(i % 3 == 0 ? 0 : 0xFF, cut[i] >>> 24, "alpha of texel " + i);
+        }
+        // Its smaller copies keep the solid image's colors, level by level.
+        int[] solidLevel = solid;
+        int[] cutLevel = cut;
+        for (int side = MaterialTable.IMAGE_SIDE; side > 1; side /= 2) {
+            solidLevel = MaterialTable.halve(solidLevel, side);
+            cutLevel = MaterialTable.halveCutout(cutLevel, side);
+            for (int i = 0; i < solidLevel.length; i++) {
+                assertEquals(solidLevel[i] & 0xFFFFFF, cutLevel[i] & 0xFFFFFF, "color at side " + side / 2);
+            }
+        }
+    }
+
+    @Test
+    void aCutoutImagesSmallerCopiesTakeTheGamesAlpha() {
+        // The mean in light of the four, a clear texel counting as none, and a mean under 96 made clear.
+        assertEquals(255, MaterialTable.halveCutout(new int[] {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000}, 2)[0] >>> 24);
+        assertEquals(186, MaterialTable.halveCutout(new int[] {0xFF000000, 0, 0xFF000000, 0}, 2)[0] >>> 24);
+        assertEquals(135, MaterialTable.halveCutout(new int[] {0xFF000000, 0, 0, 0}, 2)[0] >>> 24);
+        assertEquals(0, MaterialTable.halveCutout(new int[] {0x64000000, 0, 0, 0}, 2)[0] >>> 24);
+        assertEquals(0, MaterialTable.halveCutout(new int[4], 2)[0] >>> 24);
+        // So a texel of a smaller copy is clear only where all it stands for is clear or nearly: an
+        // image whose left half is clear keeps a clear left half down to two by two, and its one
+        // texel is the mean of half the image.
+        int side = MaterialTable.IMAGE_SIDE;
+        int[] image = new int[side * side];
+        for (int i = 0; i < image.length; i++) {
+            image[i] = i % side < side / 2 ? 0 : 0xFF204010;
+        }
+        for (; side > 1; side /= 2) {
+            image = MaterialTable.halveCutout(image, side);
+            int half = side / 2;
+            for (int i = 0; i < image.length && half > 1; i++) {
+                assertEquals(i % half < half / 2 ? 0 : 255, image[i] >>> 24, "side " + half + ", texel " + i);
+            }
+        }
+        assertEquals(186, image[0] >>> 24);
+    }
+
+    @Test
     void aMaterialHasThreeWordsAndItsColorsAreWhatTheyWereWithTwo() {
         assertEquals(3, MaterialTable.ENTRY_WORDS);
         ByteBuffer entries = ByteBuffer.allocate(4 * MaterialTable.ENTRY_WORDS * 4).order(ByteOrder.nativeOrder());

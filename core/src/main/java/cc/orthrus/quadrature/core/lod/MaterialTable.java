@@ -156,6 +156,61 @@ public final class MaterialTable<K> {
         return image;
     }
 
+    /**
+     * A leaf material's image for leaves cut out near the join: {@link #image} with the source's
+     * alpha kept. A clear texel holds the same fill as there and alpha 0, so the colors, and the
+     * smaller copies' colors, are the solid image's exactly, and only the alpha test tells them
+     * apart. Its smaller copies are made by {@link #halveCutout}.
+     */
+    public static int[] cutoutImage(int[] pixels, int width, int height, int by) {
+        int[] image = image(pixels, width, height, by);
+        if (width <= 0 || height <= 0 || pixels.length < width * height) {
+            return image;
+        }
+        for (int y = 0; y < IMAGE_SIDE; y++) {
+            for (int x = 0; x < IMAGE_SIDE; x++) {
+                int alpha = pixels[(y * height / IMAGE_SIDE) * width + x * width / IMAGE_SIDE] >>> 24;
+                image[y * IMAGE_SIDE + x] = image[y * IMAGE_SIDE + x] & 0xFFFFFF | alpha << 24;
+            }
+        }
+        return image;
+    }
+
+    /**
+     * The least alpha a texel of a smaller copy keeps under the game's rule for an image with clear
+     * texels: a mean under it is made clear.
+     */
+    public static final int CUTOUT_LEAST_ALPHA = 96;
+
+    /**
+     * The next smaller copy of a leaf image cut out near the join: the colors as {@link #halve}
+     * makes them, so a leaf drawn solid looks as before, and the alpha as the game makes it for
+     * the images its cutout layers test. The game's alpha is the mean in light of the four below,
+     * light being a stored value to the power 2.2 and a clear texel counting as none, and a mean
+     * under {@link #CUTOUT_LEAST_ALPHA} is made clear. Tested against the same reference, a face
+     * of distant leaves then drops the texels a near leaf face drops at the same distance.
+     */
+    public static int[] halveCutout(int[] image, int side) {
+        int[] out = halve(image, side);
+        int half = side / 2;
+        for (int y = 0; y < half; y++) {
+            for (int x = 0; x < half; x++) {
+                double light = alphaLight(image[(2 * y) * side + 2 * x]) + alphaLight(image[(2 * y) * side + 2 * x + 1])
+                    + alphaLight(image[(2 * y + 1) * side + 2 * x]) + alphaLight(image[(2 * y + 1) * side + 2 * x + 1]);
+                int alpha = (int) (Math.pow(light / 4, 1 / GAMMA) * 255);
+                if (alpha < CUTOUT_LEAST_ALPHA) {
+                    alpha = 0;
+                }
+                out[y * half + x] = out[y * half + x] & 0xFFFFFF | Math.min(255, alpha) << 24;
+            }
+        }
+        return out;
+    }
+
+    private static double alphaLight(int texel) {
+        return Math.pow((texel >>> 24) / 255.0, GAMMA);
+    }
+
     /** How many levels a material's image has: {@link #IMAGE_SIDE} texels a side down to one. */
     public static final int IMAGE_LEVELS = Integer.numberOfTrailingZeros(IMAGE_SIDE) + 1;
 

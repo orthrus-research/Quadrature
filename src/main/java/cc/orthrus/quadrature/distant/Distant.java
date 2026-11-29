@@ -292,6 +292,20 @@ final class Distant {
     private long flatNanos;
     private long flatSamples;
     private long flatFaces;
+    /**
+     * Whether this pass cuts level 0's leaves out: the setting and, under {@code leaves=alternate}, the
+     * frame's turn; images drawn this pass; and the game's own leaves cut out, as they are with fancy
+     * graphics.
+     */
+    private boolean passCut;
+    /** Whether each timer's frame cut leaves out, and under {@code leaves=alternate} the GPU time of each kind of frame. */
+    private final boolean[] timerCut = new boolean[TIMERS];
+    private long cutNanos;
+    private long cutSamples;
+    private long cutFaces;
+    private long solidNanos;
+    private long solidSamples;
+    private long solidFaces;
     private boolean timersMade;
 
     // Counters for the timing log.
@@ -413,6 +427,8 @@ final class Distant {
                 patch == null || had == null ? null : had.runs, overlay.shown(key)));
         }
         materials.refresh();
+        passCut = DistantSettings.leavesCut(frame) && DistantSettings.imaged(frame) && minecraft.gameSettings.fancyGraphics;
+        program.leaves(passCut);
         settleMeet();
         list();
         arrival();
@@ -468,6 +484,7 @@ final class Distant {
         timerFaces[timer] = draws.faces();
         timerImaged[timer] = DistantSettings.imaged(frame);
         program.images(timerImaged[timer]);
+        timerCut[timer] = passCut;
         // Water is drawn apart: into near terrain's water set at its translucent pass, or after this.
         program.layers(DistantProgram.OPAQUE);
         lastDraws = program.draw(draws, arena, materials, modelView, projection, nearBox,
@@ -1276,6 +1293,20 @@ final class Distant {
                     }
                 }
             }
+            // With leaves cut out and their far sides asked for, a crown's far side shows through the
+            // texels its near side drops, as near terrain's leaves behind do: the mesher makes no face
+            // between leaves. Only for level 0's tiles that reach where images are drawn; after the
+            // near sides, which hide most of it by depth.
+            if (passCut && DistantSettings.LEAVES_FAR_SIDES && TileKey.level(key) == 0
+                && reachesImages(originX, originZ, side, eyeX, eyeZ, imageFade[1])) {
+                for (int direction = 0; direction < FaceRecord.DIRECTIONS; direction++) {
+                    if ((facing & 1 << direction) == 0) {
+                        int group = TileMesh.group(TileMesh.CUTOUT, direction);
+                        draws.add(TileDraws.drawLayer(TileMesh.CUTOUT), tile.page,
+                            tile.firstFace + tile.groupOffset[group], tile.groupCount[group], record);
+                    }
+                }
+            }
             drawn++;
         }
         draws.finish();
@@ -1537,6 +1568,15 @@ final class Distant {
                 gpuSamples++;
                 gpuFaces += timerFaces[timer];
                 mostGpuNanos = Math.max(mostGpuNanos, nanos);
+                if (timerCut[timer]) {
+                    cutNanos += nanos;
+                    cutSamples++;
+                    cutFaces += timerFaces[timer];
+                } else {
+                    solidNanos += nanos;
+                    solidSamples++;
+                    solidFaces += timerFaces[timer];
+                }
                 if (timerImaged[timer]) {
                     imagedNanos += nanos;
                     imagedSamples++;
@@ -1548,6 +1588,13 @@ final class Distant {
                 }
             }
         }
+    }
+
+    /** Whether any of a tile's square lies within {@code reach} blocks of the eye, across the ground. */
+    static boolean reachesImages(long originX, long originZ, long side, double eyeX, double eyeZ, float reach) {
+        double dx = Math.max(0, Math.max(originX - eyeX, eyeX - (originX + side)));
+        double dz = Math.max(0, Math.max(originZ - eyeZ, eyeZ - (originZ + side)));
+        return dx * dx + dz * dz < (double) reach * reach;
     }
 
     /**
@@ -1594,6 +1641,14 @@ final class Distant {
                     imagedSamples, imagedSamples == 0 ? 0 : imagedFaces / imagedSamples,
                     flatSamples == 0 ? 0.0 : flatNanos / 1e6 / flatSamples, flatSamples,
                     flatSamples == 0 ? 0 : flatFaces / flatSamples)));
+        line.append(String.format("%n  leaves: %s", "solid".equals(DistantSettings.LEAVES) ? "solid"
+            : !Minecraft.getMinecraft().gameSettings.fancyGraphics ? "solid (the game's leaves are, on fast graphics)"
+            : !DistantSettings.LEAVES_ALTERNATE ? "cut out near the join" + (DistantSettings.LEAVES_FAR_SIDES ? ", crowns' far sides drawn" : "")
+            : String.format("alternate, GPU %.3f ms mean cut out (%d samples, %d faces mean), %.3f ms solid "
+                    + "(%d samples, %d faces mean)", cutSamples == 0 ? 0.0 : cutNanos / 1e6 / cutSamples,
+                cutSamples, cutSamples == 0 ? 0 : cutFaces / cutSamples,
+                solidSamples == 0 ? 0.0 : solidNanos / 1e6 / solidSamples, solidSamples,
+                solidSamples == 0 ? 0 : solidFaces / solidSamples)));
         line.append(String.format("%n  forward layers: drawn %s", forwardInWriter ? "in the writer's call, in front of the shading stage"
             : "at the place in front of entities"));
         if (WriterAudit.ENABLED) {
@@ -1684,6 +1739,12 @@ final class Distant {
         flatNanos = 0;
         flatSamples = 0;
         flatFaces = 0;
+        cutNanos = 0;
+        cutSamples = 0;
+        cutFaces = 0;
+        solidNanos = 0;
+        solidSamples = 0;
+        solidFaces = 0;
         mostGpuNanos = 0;
         cpuNanos = 0;
         cpuSamples = 0;

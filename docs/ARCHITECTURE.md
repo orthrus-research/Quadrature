@@ -1340,7 +1340,7 @@ measurement; each line is revised when the phase that fills it measures its real
 | Left for the desktop, other programs and the driver | 2.0 GiB | |
 | Reserve: framebuffers, geometry buffer, depth pyramid, texture arrays, the game's own textures | 1.5 GiB | Phase 1 |
 | Near terrain arenas | 1.5 GiB | Phase 2 |
-| Distant terrain arenas | 512 MiB | Phase 4 |
+| Distant terrain: arenas, material images, far shadows' reserve | 512 MiB | Phase 4: 101 MiB at reach 384 with far shadows' reserve; the tiers hold 64 to 256 MiB of arena (DISTANT 27.4, 29.1) |
 | Shading: shadow maps, light volumes. The light's depth takes 128 MiB of it with its scratch, 256 MiB with the near layer | 1.0 GiB | Phase 5 |
 | Not assigned | 1.5 GiB | |
 
@@ -1359,7 +1359,8 @@ loading at nine tenths.
 | Client render work per frame, aim | 2.5 ms | Celeritas on the same flight |
 | Client-thread time placing finished builds per frame | 1 ms | Leaves the rest of the bar for drawing |
 | Native memory outside the Java heap | 1 GiB | Mesh staging before upload; revised in Phase 2 |
-| Java heap added by Quadrature | 256 MiB | The 8 GiB heap floor is shared with the game and other mods |
+| Java heap added by Quadrature, distant terrain aside | 256 MiB | The 8 GiB heap floor is shared with the game and other mods |
+| Java heap held by distant terrain | 232 MiB at reach 384, measured; about 390 MiB at 512 at the same rate | DISTANT 27.4: most of it the runs kept beside stored tiles, 89 KiB a tile, which buy rebuilds without sampling (the Phase 4 memory priority); the tile store holds them on disk as well |
 
 For orientation, the current stack uses about 0.55 GiB of GPU memory in flight and
 0.82 GiB with a shader pack.

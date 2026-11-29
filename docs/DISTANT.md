@@ -1,10 +1,11 @@
 # Distant terrain
 
-Status: the part with no graphics in it is built and tested, in `core`
+Status: built, and run in a game. The part with no graphics in it is in `core`
 (`cc.orthrus.quadrature.core.lod`): the run tile, the run mesher, the face record, the ring
-selection, the schedule and the draw list. The first frames are written and compile, in
-`cc.orthrus.quadrature.distant` (section 8): sampling, materials, an arena and the draw.
-They have run in a game since (sections 9 to 13, 15, 16.9 and 17): tiles are sampled on Cubature's client
+selection, the schedule with a version for each tile, the draw list, the tile file and the overlay's patches. The
+rest is in `cc.orthrus.quadrature.distant` (section 8): sampling, materials, an arena, the draw, the store on disk
+(section 24) and the overlay of edits the server sends (section 25). In a game (sections 9 to 13, 15 to 17, 21 and
+24 to 29): tiles are sampled on Cubature's client
 preview pool, stored and drawn in the right places; land shows beyond near terrain to the
 horizon under one fog; distant land begins where near land ends with no band of sky; near and
 distant water meet at one level and in one color; on land and over the sea the near box does
@@ -101,11 +102,11 @@ children and whether one tile lies under another.
 
 ## 4. What is not built
 
-- Crossfade between levels, the coverage map that hands columns to near terrain, the light's
-  view of distant tiles, a stage of its own in the frame graph.
-- Images beyond level 0 and below a side face's top block; rotated and mirrored images. Leaves are drawn solid.
+- The light's view of distant tiles: far shadows read a height field per tile (section 26), built in Phase 5. A
+  stage of its own in the frame graph.
+- Images beyond level 0, and below a side face's top block except on cut-out leaves; rotated and mirrored images.
+  Leaves are cut out only on level 0 within the images' reach, and solid elsewhere (section 30).
 - Detail runs tinting the top under them.
-- The overlay of edited terrain, and with it any use of the exposure rule.
 - Where the world ends: the terrain preview does not say, so a bound is a setting.
 - A coarse level kept for the whole world. Rings alone are selected; ground whose tile has
   not arrived is empty.
@@ -183,6 +184,8 @@ Off unless `-Dquadrature.distant=own`, which needs `-Dquadrature.terrain=own`.
 | `quadrature.distant.detail` | `images` | `images`: level 0's faces show their materials' images near the join. `flat`: flat colors everywhere |
 | `quadrature.distant.detailStart` | 224 | Up to this distance from the eye, in blocks, a level 0 face shows its image whole |
 | `quadrature.distant.detailEnd` | 352 | From this distance on, flat color only |
+| `quadrature.distant.leaves` | `cutout` | `cutout`: level 0's leaves are cut out against their images near the join, with fancy graphics. `solid`: leaves solid everywhere. `alternate`: the two interleaved by frame and timed apart (section 30) |
+| `quadrature.distant.leaves.farSides` | `off` | `on`: while leaves are cut out, level 0's crowns also draw their away-facing leaf faces (section 30) |
 | `quadrature.distant.materialsAFrame` | 32 | New materials colored in one frame at most; the rest draw black for the frames their turn takes (section 23) |
 | `quadrature.distant.travelCapture` | none | Delays in milliseconds, `500,2000,5000,12000`: after every jump of the viewer a frame is saved at each, as `travel-<jump>-<delay>ms.png` in the game's screenshots, with the log's summary beside it, and one more when the place is whole, `travel-<jump>-whole-<ms>ms.png` (section 17) |
 | `quadrature.distant.writerAudit` | off | A diagnostic: reads a wide list of the driver's state before and after the first three passes into the targets and logs what was left changed (section 16.9) |
@@ -3546,3 +3549,129 @@ woodland place (Workbench ledger runs 503, 504 and 506):
 - Occlusion computed in the fragment stage from a tile's heights (section 6) would keep the shading at no faces; with
   the picture as measured above it is not needed for the tiers.
 - A second card (capability item 8).
+
+## 30. Leaves as cutout
+
+Service S6's last part. Level 0's leaf faces are cut out against their images near the join, as near terrain's cutout
+layer cuts its leaves; every other leaf face is drawn solid in its color from afar (section 8). Built on
+`feat/distant-leaves-cutout`, measured 2026-11-29.
+
+### 30.1 What near terrain's leaves show at the join
+
+Near terrain draws leaves through the game's cutout layer: the block texture's smaller copies, sampled nearest within a
+level and linear between levels, and a fragment dropped where alpha is not over 0.1. The game makes a smaller copy of
+an image with clear texels as the mean in light (a stored value to the power 2.2) of the four texels under it, a clear
+one counting as none, and makes a mean alpha under 96 clear. Over Riven's 56 leaf images (28 trees, two each), as 16 by 16 texels:
+
+| Copy | Texels dropped at 0.1 |
+|---|---|
+| 16 by 16 | the clear share, 33 to 73% |
+| 8 by 8 | 0 to 50%; over 20% mostly for the sparse leaves (acacia, mesquite, juniper, kapok, the palms, olive, tree fern) |
+| 4 by 4 | 0 for most; 6 to 25% for the sparse leaves |
+| 2 by 2 and 1 by 1 | none |
+
+A plain box mean of alpha drops the same texels at that reference, since a mean of four is under 0.1 only where all
+four are clear: the reference, not the rule, keeps the smaller copies' alpha meaningful. The game's rule is matched all
+the same, so a distant leaf drops exactly what a near one drops.
+
+At a vertical field of 70 degrees a block d blocks away spans 514 / d pixels of a 720-pixel-tall frame, so its image is
+read at copy log2(16 d / 514) and at one copy finer at 1440 pixels. At the join of view distance 12 (176 blocks) that is
+copy 2.5 at 1280 by 720 and 1.5 at 2560 by 1440; where level 1's band begins (320 blocks), 3.4 and 2.4. A texel is
+dropped only where both copies the sample mixes are clear or nearly.
+
+### 30.2 The cut-out
+
+- **Images.** A leaf material's two layers (`MaterialTable.cutoutImage`) keep the source's alpha; a clear texel holds
+  the fill it holds in a solid image (section 8). The smaller copies (`halveCutout`) take the game's alpha rule and
+  keep the solid image's colors, box means of stored values, so a leaf drawn solid looks as before and the flat color is
+  still the one-texel copy's. Unit tests hold both. Other materials' layers stay opaque, so glass and ice, which the
+  mesher puts in the leaf layer, are never cut; in a frame that cuts leaves they do take the leaf layer's sampler and
+  show their image down a whole side face, as a leaf does.
+- **The test.** In the fragment stage, on the leaf layer while leaves are cut out, a level 0 face within
+  `detailEnd` reads its image through a sampler of its own, nearest within a copy and linear between copies, and is
+  dropped where the alpha, eased toward 1 as the image fades into the flat color, is not over 0.1
+  (`DistantProgram.CUTOUT_REFERENCE`). The image's derivatives are taken before any fragment is discarded. A leaf side
+  face shows its image down its whole height, since a leaf run is one material. A dropped fragment writes nothing, on the
+  forward path and into the targets alike; the fades between levels and at the join discard as before, so in the join's
+  band each pixel is near terrain's cut-out or distant terrain's.
+- **Where.** `quadrature.distant.leaves`: `cutout` (the default) where the game cuts its own leaves out (fancy
+  graphics; on fast graphics leaves stay solid), `solid`, or `alternate`, which interleaves the two by a mix of the
+  frame's number and times each in the report. The light's view holds no distant terrain, so nothing changes there.
+- **Far sides.** The mesher makes no face between leaves, so through a dropped texel there is what lies behind the
+  crown, where near terrain shows the leaves behind. `quadrature.distant.leaves.farSides=on` also draws the
+  away-facing leaf groups of level 0's tiles within the images' reach. Off: measured below, they cost more than they
+  show.
+- **The targets.** Crowns write as before (section 16.8); `shaded.leaves=plain` divides by the image's cover, which
+  assumes a solid face, and stays as it was, not the default.
+
+### 30.3 Coarser levels: solid
+
+This rests on the images' smaller copies (30.1) and the pixel sizes above, not on a session drawing a coarse level cut
+out. Level 1's nearest leaf faces, at 320 blocks, read copy 3.4 at 1280 by 720 and 2.4 at 2560 by 1440, where no Riven leaf
+image drops a texel (30.1); farther levels read smaller copies still. A cut-out there drops nothing and shows the
+one-texel copy's color, which is the solid face's flat color (`seenFromAfar`), and near terrain's leaves at that
+distance would read the same copies. So coarser levels keep no images and draw leaves solid: the two are the same
+picture, and solid needs no look-up. At 3840 by 2160 level 1's nearest faces read copy 1.8, where the sparse leaves can
+drop a texel; that is not measured.
+
+### 30.4 Measured, 2026-11-29
+
+The 32 km world (seed 2485331, scale four, `quadrature.distant.world=16384`), view distance 12, reach 384, every
+level's tops occluded, the forest tour's views from above (Riven's `forests-2485331`, 26 degrees down from about 30
+blocks over the canopy), `--measure` on fresh copies of one instance, textures still.
+
+| Session | Build | Window | Leaves | Workbench ledger run |
+|---|---|---|---|---|
+| X1 | df423b3 | 1280 by 720 | cut out, far sides drawn | 515 |
+| B | df423b3 | 1280 by 720 | solid | 516 |
+| A2 | df423b3 | 1280 by 720 | cut out, far sides drawn, X1 again | 517 |
+| D | df423b3 | 1280 by 720 | `alternate`, far sides drawn | 518 |
+| C | df423b3 | 1280 by 720 | cut out, view distance 24: the reference | 519 |
+| D2 | bfd7c0d | 2560 by 1440 | `alternate` | 520 |
+| F1 | 744b515 | 2560 by 1440 | cut out | 521 |
+| F2 | 744b515 | 2560 by 1440 | solid | 522 |
+| F3 | 744b515 | 2560 by 1440 | cut out, F1 again | 523 |
+| F4 | 744b515 | 2560 by 1440 | cut out, view distance 24: the reference | 524 |
+| G | 241dcc2 | 1280 by 720 | cut out, the shaded path and the join's fade | 525 |
+
+df423b3 and bfd7c0d stand on main 00c6ef4; 744b515 and 241dcc2 have main 968f8b5 merged, with the coverage map as the join. C and
+F4 ended unsettled at a view near terrain at view distance 24 did not settle for (the 13th of 17 and the 7th of 9);
+their first 12 and 6 views were taken from the instance's screenshots, so the references stand on those views. The
+whole tour's level views stood inside crowns or in the ground in this world, so the 1280 by 720 scores of single pixels
+use the nine views from above alone and the 2560 by 1440 sessions play only those.
+
+- **Against solid.** At 1280 by 720, A2 against B over the whole tour: PSNR 59.10 dB, SSIM 0.9995, against 71.48 dB
+  and 0.9999 between the two cut-out runs. In the distant half of the views from above, 973 of 4.1 million pixels differ
+  from solid in both cut-out runs and agree between them, against 270 that differ between the runs: 0.02%. At 2560 by
+  1440, F3 against F2: 52.47 dB, SSIM 0.9985, against 57.37 dB and 0.9993 between F1 and F3; 53,522 pixels (0.16%) differ
+  reproducibly, 14,292 (0.06%) in seven views; the other two (a near tree, and a view standing in the ground) are
+  noisy between the runs as well. The changed pixels are texels of distant crowns from the join out to the images'
+  fade: nearest texels where solid leaves blur them, and single dropped texels at crowns' edges and in the sparse
+  leaves. Across the join no line shows in either mode.
+- **Closer to near terrain.** In C and F4 near terrain reaches 368 blocks and draws the crowns that distant terrain
+  draws at view distance 12. Over every pixel of the rows in which the cut-out changes the picture (between the 5th and
+  95th percentile of those pixels' rows, each view), at 2560 by 1440: texel detail (the mean absolute Laplacian of
+  brightness) 35.2 cut out, 34.4 solid, 38.3 near; brightness 65.0, 65.0 and 61.9. At 1280 by 720: detail 33.8, 33.4
+  and 39.5; brightness 61.2, 61.2 and 56.2. The cut-out moves distant crowns a little toward near terrain's texel detail
+  and leaves their brightness as it was. On the changed pixels alone, which favor a difference from solid by their
+  choice, detail is 47.8 cut out, 16.0 solid and 42.2 near at 2560 by 1440.
+- **Cost.** D2, cut-out and solid frames interleaved over 125 report windows and 72,886 timed frames at 2560 by 1440:
+  distant terrain's GPU time differs by 0.000 ms in the median window and -0.001 ms in the mean, with the same faces.
+  With the far sides drawn (D, 1280 by 720) cut-out frames drew 285,195 more faces (9.5%) and took 0.505 ms more in the
+  median window (0.413 ms in the mean), for a picture that changed on 0.02% of its pixels; they are off by default.
+  Nothing is added to the tiers and the benchmark's version stands.
+- **The shaded path and the join's fade** (session G, 241dcc2, 1280 by 720, the version 5 stage shown,
+  `shaded=on`, the join's fade on both sides, Workbench ledger run 525): distant terrain drew into near terrain's
+  targets in 108 report windows, the writer audit found none of 94 items left changed in its three passes, the leaf
+  layer's sampler included, the driver logged no move to host memory, and the fade's band was read at 160 to 176
+  blocks. A dropped texel's discard comes before every write, as the fades' does; the targets were not imaged.
+- **Solid against the build before.** Not compared in a game: a solid leaf's colors are the unit tests', and the
+  opaque and leaf layers now read images with derivatives taken before any discard.
+- **A difference that is not the cut-out's.** In one view at 1280 by 720 B's near ground under a tree is lighter than in
+  both cut-out runs and in C, which agree with each other: B's own near terrain, not distant terrain.
+
+### 30.5 Left
+
+- Faces between leaves at level 0, for a crown as dense as near terrain's through the cut-out, would add faces and a
+  tile store version; not needed at the resolutions measured.
+- 3840 by 2160, where level 1 could drop texels of the sparse leaves (30.3).
