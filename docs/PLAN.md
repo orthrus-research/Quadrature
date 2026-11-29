@@ -294,6 +294,13 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   emitters beside them; emitting runs and emitter records are asked of Riven, and of Cubature's preview interface, by
   requisition. A sweep carrying a shadow height and horizon angles lie near patents in force and are left to the user.
   Nothing is built.
+- *P4-B6, built:* Cubature's integration with Distant Horizons is deleted (a
+  requisition, Cubature bc40e5bc and 8923113d): its Mixins and adapters, the server's preview pool, four options, the
+  native feed's tick phase, the world message's preview byte, the build's compile-only input and the lab's traces of
+  it. BASELINE's records with Distant Horizons stay as dated records, and VERIFICATION's `repeat` profile is stated
+  for Quadrature's own distant terrain. What names Distant Horizons in Quadrature is its refusal to start beside it
+  (D29). With that Cubature and this branch standing in, Riven's forest tour captured its 8 views, distant terrain
+  settled at 912 of 912 tiles and no exception in either log (Workbench ledger run 468).
 
 ## Capability and tier work
 
