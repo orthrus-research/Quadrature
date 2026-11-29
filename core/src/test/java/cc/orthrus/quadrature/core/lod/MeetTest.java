@@ -82,7 +82,14 @@ class MeetTest {
             public boolean shown(long key) {
                 return shownLast.contains(key);
             }
+
+            @Override
+            public boolean coming(long key) {
+                return waitForFiner && schedule.coming(key);
+            }
         };
+        /** Whether a coarse tile over kept finer ground waits for the finer tiles to come (Meet's no-pop rule). */
+        boolean waitForFiner = true;
         /** Tiles shown at the last settling, which stay shown. */
         final Set<Long> shownLast = new HashSet<>();
         /** Tiles first shown with nothing over them, which the rule shows whatever lies beside. */
@@ -416,5 +423,56 @@ class MeetTest {
         play.letGo();
         assertTrue(play.schedule.lost(lost));
         assertEquals(0, play.heldBack(), "a failed tile holds nothing back");
+    }
+
+    /**
+     * The kept tour's jump and four others: after the jump, over the places within 48 level 0 tiles of the new place,
+     * none is drawn coarser than it has been since the jump and then finer again (DISTANT 28.3); without the wait
+     * the kept tour's jump pops 256 places, kept level 1 and 2 ground under a level 4 band tile shown two tiles
+     * before the level 3 tiles over it. Places that turn coarser and stay so are kept ground whose level is now
+     * coarser.
+     */
+    @Test
+    void afterAFarJumpNoKeptGroundTurnsCoarserAndBack() {
+        long[][] jumps = {{-320, -362, 1680, -362}, {0, 0, 2000, -72}, {1000, -3000, 1000 + 96, -3000},
+            {-4991, 12072, -3000, 12000}, {0, 0, 40000, 40000}};
+        StringBuilder popped = new StringBuilder();
+        for (long[] j : jumps) {
+            int[] counts = pops(j, true);
+            if (counts[1] != 0) {
+                popped.append(" jump ").append(j[0]).append(' ').append(j[1]).append(" to ").append(j[2]).append(' ')
+                    .append(j[3]).append(": ").append(counts[1]).append(" of ").append(counts[0]).append(';');
+            }
+        }
+        assertEquals("", popped.toString(), "places drawn coarser and then finer again");
+        int[] without = pops(jumps[0], false);
+        assertEquals(256, without[1], "the kept tour's jump without the wait");
+        assertEquals(pops(jumps[0], true)[2], without[2], "level 0 is whole after as many tiles either way");
+    }
+
+    /** Places drawn coarser since the jump, those of them finer again, and the tiles built when level 0 was whole. */
+    private static int[] pops(long[] jump, boolean wait) {
+        Play play = new Play(7, 0, true, true);
+        play.waitForFiner = wait;
+        play.moveTo(jump[0], jump[1]);
+        play.arrive("settling", null);
+        play.moveTo(jump[2], jump[3]);
+        Pops pops = new Pops(97);
+        pops.reset(Math.floorDiv(jump[2], 64L), Math.floorDiv(jump[3], 64L));
+        int[] fineWhole = {-1};
+        Runnable look = () -> {
+            for (int z = 0; z < pops.side(); z++) {
+                for (int x = 0; x < pops.side(); x++) {
+                    long at = play.drawer(pops.firstX() + x, pops.firstZ() + z);
+                    pops.observe(pops.firstX() + x, pops.firstZ() + z, at == -1 ? -1 : TileKey.level(at));
+                }
+            }
+            if (fineWhole[0] < 0 && play.shownOf(0) == 144) {
+                fineWhole[0] = play.built;
+            }
+        };
+        look.run();
+        play.arrive("pops", look);
+        return new int[] {pops.coarsened(), pops.restored(), fineWhole[0]};
     }
 }

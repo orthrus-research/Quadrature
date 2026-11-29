@@ -197,6 +197,11 @@ final class Distant {
             Resident tile = residents.get(key);
             return tile != null && tile.metFrame != NOT_MET;
         }
+
+        @Override
+        public boolean coming(long key) {
+            return schedule.coming(key);
+        }
     };
     /** Whether what {@link #meet} settled may be out of date: a tile stored, let go, or the selection changed. */
     private boolean meetStale = true;
@@ -204,6 +209,7 @@ final class Distant {
     private long[] keptKeys = new long[1024];
     /** At the last settling: the stored, wanted tiles held back, and the sides of drawn tiles beside ground two or more levels coarser. */
     private int heldBack;
+    private int waitedTiles;
     private int exposedSides;
     /** At the last settling: shown tiles that stay though the ground beside them has grown coarser since. */
     private int stayedTiles;
@@ -1467,6 +1473,7 @@ final class Distant {
         }
         meet.settle(meetKeys, count, keptKeys, keptCount, meetTiles, DistantSettings.MEET);
         heldBack = meet.heldBack();
+        waitedTiles = meet.waited();
         stayedTiles = meet.stayedCount();
         int drawn = 0;
         for (int i = 0; i < count; i++) {
@@ -1720,10 +1727,10 @@ final class Distant {
                     : DistantSettings.NEAR_FIRST ? "near first (the coarsest fill tiles, then from the finest level)"
                     : "coarsest level first")
             : String.format("%n  fill tiles: off"));
-        line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back, %d shown that stay beside "
+        line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back (%d of them waiting so as not to turn kept finer ground coarser), %d shown that stay beside "
                 + "ground grown coarser; %d sides of drawn tiles beside ground two or more levels coarser, or kept and two "
                 + "finer, %d of them of tiles nothing else stands in for; the viewer's place drawn by %s",
-            DistantSettings.MEET ? "on" : "off", heldBack, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
+            DistantSettings.MEET ? "on" : "off", heldBack, waitedTiles, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
         line.append(DistantSettings.CROSSFADE
             ? String.format("%n  crossfade between levels: on, a band one coarser tile wide; tiles fade in over %d frames",
                 DistantSettings.ARRIVAL_FRAMES)
