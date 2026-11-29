@@ -2147,16 +2147,16 @@ waiting columns from both into neither wherever the game is the slower. Neither 
 right until something says where the game's water is drawn, or near terrain draws it. Not
 changed; to be looked at in the join run, which shows that ring.
 
-### 21.2 Built: water after the targets, out of the depth
+### 21.2 Built: water after the targets, out of the opaque depth
 
-On the shaded path only (`quadrature.distant.shaded=on`): the forward draw holds the opaque
-and leaf layers, the targets are written, and the water layer is then drawn alone, blended
-as before, with depth writes off and the mask put back as found. The opaque depth under
-distant water is then the bed's. This holds in every frame of the shaded path, also one in
-which the targets were not drawn. With the shaded path off, one draw holds all three layers
-with the same state as before; that code is not touched. The pass's own timer ends before
-the targets are written and so no longer counts the water on the shaded path. Not yet run in
-the game.
+On both paths the forward draw holds the opaque and leaf layers alone, and the targets are
+written from the same layers. Water is written into the water set at near terrain's translucent
+pass (21.5), which on the shaded path comes after the stage, so everything the stage reads is
+opaque: the targets' depth under water is the bed's. The set shares the picture's depth and
+writes water's into it, so what the game draws after the translucent pass meets water as it
+did. The pass's own timer counts the opaque and leaf layers only. Where near terrain writes no
+set, water is drawn alone after the opaque layers, blended, with depth writes off and the mask
+put back as found.
 
 ### 21.3 Water at the join, measured, 2026-11-26
 
@@ -2360,6 +2360,62 @@ The shaded path is step 4's.
 - The cost: the depth copy, the two writers and the composite against today's draws, measured in
   P4-V3.
 
+### 21.5 Step 3, built and measured: distant water in the set, 2026-11-28
+
+Distant water is no longer a forward draw. Near terrain calls the water set's writers at its
+translucent pass, before near water is written (`TerrainHook.addWaterWriter`); distant terrain's
+writer draws the frame's water layer into the set there by near water's rule: unblended, depth
+tested and written, its color lit and fogged as before and its cover in alpha. The lift is turned
+into the drop: distant water's top stands a 256th under the game's surface
+(`NearCover.WATER_TIE_DROP`), so that in the strip both write near water is the nearer and is
+kept. The margin of 21.3 and the side faces stay. The forward draw holds the opaque and leaf
+layers alone on both paths; the three forward modes of the water layer are gone. Where near
+terrain writes no set (`quadrature.terrain.water=sorted`, `quadrature.terrain.translucent=game`,
+or a set that could not be made) distant water is drawn alone after the opaque layers, blended,
+without writing depth; near water drawn later is then blended over it in the strip, as before the
+lift.
+
+Measured on an instance of its own, with the world and tour of 21.3. The step 2 build was played
+there first: every pixel of its six views equal to step 2's own run on the shared instance, so a
+run repeats across instances and the comparison is with like. Step 3 against it, scored by
+`frames.compare` under `near`, with 21.3's checks; bright water is water whose blue is 200 or
+more, which no single surface over the sea reaches:
+
+| Over the tour, against step 2, same instance and world | |
+|---|---|
+| `frames.compare`, `near` | all six views within the profile |
+| Holes at the join (the bed through the surface), sea views | none, as in step 2 |
+| Bright water and stray pixels in water, sea views below row 400 | none, as in step 2 |
+| Sea views below row 400 | no pixel changed by more than 8 levels |
+| The join | near water reaches its own edge: in sea-west 9 rows farther (rows 403 to 411, some 11 blocks), in sea-south a wedge of 40 to 50 pixels a row, where distant water, lifted and drawn first, stood over it in step 2. Near water's color, 39, 54, 175, replaces distant water's, 41, 56, 179: one surface either way, the step at the join 2 to 4 levels as before |
+| River views | 49 and 56 pixels of bright water gone (water over water: 45, 64, 223 now 39, 54, 175; 59, 78, 234 now 88, 101, 211 in a pool), none new. The bright pixels left lie in near water lit full on snow, one surface |
+| Shores at a distance | 2 to 77 pixels a view where water meets land in one pixel, in both directions: in the horizon's band, and on river banks some 290 blocks out, which the probe puts in distant terrain alone. The drop moves distant water's surface by a 128th of a block against the land beside it |
+| Translucent pass, GPU, median of the summaries' medians | 0.158 ms to 0.267, and distant terrain's stage (counted under entities) 6.06 to 5.70 ms: distant water moved from one to the other. Its cost is P4-V3's |
+
+A first run of the same build on the shared instance gave the same views but for the sky, a level
+apart, and 3 pixels of one view.
+
+### 21.6 Step 4, measured: the shaded path, 2026-11-28
+
+Nothing more is built for it. On the shaded path near terrain's translucent pass comes after the
+stage's display, so the set is written after the targets and laid over the stage's picture there,
+near and distant water alike (21.2). The 36-byte stride read of 21.4 went with step 2: the
+translucent and added layers are read through a vertex array of the game's 28-byte format, whatever
+stride the opaque pages have.
+
+The water tour with the targets, the version 5 stage shown and `quadrature.distant.shaded=on`, on
+step 3's build, instance and world:
+
+| Over the tour, shaded path | |
+|---|---|
+| Near water | shows, textured: down the middle of sea-west from row 403, 31 to 41, 44 to 61, 165 to 183, where 21.4 read gray (50, 49, 50) over a near-black bed |
+| Holes, bright water and stray pixels in water, sea views below row 400 | none |
+| The join | one surface a pixel; a step of some 10 levels in red and green from distant water (41, 55, 171) to near water (31, 46, 167), against 2 to 4 on the forward path. Both are still lit forward, over a bed the stage has lit; step 5 hands them to the stage |
+| Translucent pass, GPU, median of the summaries' medians | 0.168 ms |
+
+With steps 3 and 4 the water tour passes at the join on both paths: no hole, no water over water.
+Step 5 waits on the shader thread's water pass.
+
 ## 22. Edits from afar: design
 
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain
@@ -2548,3 +2604,362 @@ generator, not built.
 The two left are the join's first frames. Later single frames of 180 to 320 ms fall at each view's capture, which
 collects the heap and writes the image, in both runs alike. All four views are identical to the run before on every
 pixel.
+
+## 24. Tiles kept on disk
+
+Work order P4-B2, service S4 ([PLAN.md](PLAN.md)). A tile's runs are written to disk once sampled and read back at a
+later join, so the first picture after a join comes from disk while the preview is still cold (section 19: 19 to 22
+seconds to the first sampled tile, about 107 to all of them).
+
+### 24.1 Versions in the schedule
+
+`TileSchedule` has no world generation any more. Each build it hands out has a **ticket**, a number never handed
+out before (`ticket`); a result is accepted only with the ticket of the build the schedule waits for, so a result of
+a cancelled build, or of one made before a `reset`, is refused whatever came since. Each tile key has a **version**,
+0 until `changed(key, version)` moves it forward; a build is made for the version its tile had when it was handed
+out, and a stored tile keeps the version it was built for (`storedVersion`). When the version moves past a stored
+tile's, the tile is built again while it stays stored and drawn, and the new result takes the old one's place; a
+result built for an older version than the tile's is refused and the tile handed out again; a failed tile is tried
+again. A key need not be wanted: its version is kept for when it is. `rebuild(key)` builds a stored tile again for
+the version it has. `reset` forgets tiles and versions. `TileKey.containing(level, x, z)` gives the tile of a level
+that holds a block column, the eight keys an edit invalidates.
+
+This is the interface the overlay of edited terrain (P4-B1, section 22.5) is to use: it passes its index's version
+for a tile key to `changed`, and reads the stored tile's runs to merge its patch into.
+
+### 24.2 Runs kept beside each stored tile
+
+A task keeps the tile it sampled, buried strata joined, as `TileRuns`: a copy that does not change, a run in one int
+(its top above the floor in 12 bits, its kind in 3, its material in 13), each column's first run, and the tints as
+chars. It travels with the mesh (`BuiltTile.runs`) and stays beside the stored tile (`Resident.runs`), so the tile
+can be written to disk, compared, merged and meshed again without sampling (`TileRuns.into` fills a `RunTile` for
+the mesher, and the mesh is the same record for record, `TileRunsTest`). The frame log gives what the kept runs
+take.
+
+### 24.3 The store
+
+- **Where.** Under the game's own folder, `quadrature-distant/`, never in a save: a folder for each world, named for
+  the save in single player and for the server's address otherwise, and in it one for each dimension. A tile is a
+  file of its own, `L<level>/<x>_<z>.tile` (`TileStore`). `-Dquadrature.distant.store.name` names the world's
+  folder in place of either, for a server whose address changes between sessions of the same world (the lab's
+  server takes a free port each session); `-Dquadrature.distant.store.dir` moves the root;
+  `-Dquadrature.distant.store=off` turns the store off.
+- **The file** (`TileFile`). A header (a mark, the format, the tile's key, the preview's version, the overlay's
+  version, the body's lengths and the CRC-32 of the compressed body) and a deflated body: the tile's level, origin,
+  floor and ceiling, the names of the materials and tints its runs use, each column's count of runs, the runs, and
+  each column's tint. Materials are written as their block states' names and tints as their biomes' names, so a file
+  is read in any session and each name takes that session's number; a name the session does not know makes the file
+  unusable. The mesh is not kept: meshing a tile's runs again costs milliseconds and its records hold a session's
+  material numbers.
+- **When.** A task that is to build a tile first reads its file, if one holds it for the present preview version and
+  the overlay version the schedule gives the tile; otherwise it samples the preview, hands the tile over, and then
+  writes the file. Both happen on Cubature's client preview pool, in the schedule's order, never on the client
+  thread; the client thread opens a world's store from what the game holds in memory and touches no file. A file is
+  written whole beside its place and moved there, so it is the old file, the new one or none.
+- **Robust.** A file that is cut short, fails its checksum, does not inflate or does not add up to a tile is deleted
+  and its tile sampled; so is one for other versions or naming what the session does not know. A test flips every
+  bit of a file's body and the header's bytes one at a time and reads noise: nothing else escapes (`TileFileTest`).
+- **Bounded.** The root, every world's folder together, holds at most `-Dquadrature.distant.store.mib` (2,048 by
+  default). A write that takes it over deletes the files used longest ago, in any world, until it holds nine tenths;
+  reading a file counts as using it (`TileStoreTest`).
+
+### 24.4 What the preview's version is
+
+Cubature's preview interface says nothing of what fixes its output. The offer a server makes at a join carries the
+generator's own identity of the preview, a hash of everything the preview depends on (`ClientPreviewOffer.identity`),
+but Cubature hands it to the factory and keeps it from the cube source; in single player the preview is the server's
+generator, with no offer at all. So the version is a hash of what the client knows: the format, the world type, the
+dimension, the tile's heights, the seed and generator options where the client has them (single player only: a
+server sends its clients neither), every mod loaded and its version, and the world folder's salt, a random number
+kept in the folder. On a server the hash cannot see a world made again with another seed under the same address, nor
+a generator changed under the same version. Hence the check:
+
+**The store checked against the preview.** The first finest tile read from disk in a world is built again by
+sampling (`TileSchedule.rebuild`) while the copy from disk is drawn, and the two are compared column by column
+(`TileRuns.columnsDiffering`). Equal, the store agrees for the rest of the session. Different, a new salt is written,
+which makes every file of the world stale at once, and every tile is let go and built again from the preview. The
+tile the check samples is level 0 beside the viewer, which a cold join samples early anyway.
+
+**Asked of Cubature:** the preview's identity through the cube source (the offer's identity on a server; on a
+single-player client the generator's), with which the version would be exact and the check's sample unneeded; and
+work on its client preview pool before the preview is built, which would let a join read its tiles while a server's
+client still builds the preview (24.6).
+
+### 24.5 The log
+
+At a join two lines say when the first picture was drawn and when every tile the selection wants was stored, from
+the world's first frame and from its preview's arrival, and how many tiles came from disk; the check's outcome is
+logged. With `-Dquadrature.frameLog=true` the summary adds tiles read and sampled with each one's time, the kept
+runs' memory, and the store's reads, absences, stale and unreadable files, writes, bytes on disk and evictions.
+
+### 24.6 Measured, 2026-11-28
+
+Two sessions of the arrival tour on one instance and world (seed 2485331, scale 4, 1280 by 720, the targets made and
+the shaded path on, textures still, the frame tail logged), on 4bf54ba, each on a fresh copy of the instance with the
+store's folder named for the world: first with the folder empty, then with it as the first session left it. Workbench
+ledger runs 472 and 473, finding `tile-store-first-picture`.
+
+| From the preview's arrival | Cold start | Warm store |
+|---|---|---|
+| The first distant picture | 2.5 s | 0.05 s |
+| Every wanted tile stored (912) | 107.1 s | 4.7 s |
+| The first view settled | 108 s | 16 s |
+| Tiles sampled, read from disk by then | 928, 0 | 22, 943 |
+| After the far jump, every wanted tile stored | about 30 s | about 5 s |
+
+- **The picture.** The four settled views of the warm session are identical to the cold session's on every pixel
+  (`frames.compare`, profile exact). The check sampled the level 0 tile beside the viewer again and found it equal to
+  its copy on disk, a second after the first picture and before the last tile was stored.
+- **What a join waits for still.** The preview on the lab's server is built by the client after the join: 2.9 and 3.2
+  seconds from the world's first frame in the two sessions. Tiles are read on Cubature's preview pool, which takes
+  work only once the preview exists, so the first picture came 3.3 seconds after the world's first frame where it
+  could come with it (24.4).
+- **Frames on arrival.** From the preview's arrival to the last tile stored, no one-second window of the frame tail
+  held more than one frame at or over 25 ms in either session: the worst was 34.6 ms cold and 46.0 ms warm, the
+  highest 95th percentile 9.8 and 10.9 ms. After the far jump the warm session stored its tiles in five seconds and
+  had windows of 4 and 6 such frames (worst 37.5 ms) where the cold session, storing them over thirty, had 3 and 1
+  (worst 30.2 ms); the capture's own frame, 250 to 311 ms, falls in both.
+- **Cost.** Writing a tile took 1.95 ms on a pool thread and reading one 1.09 ms, meshing 1 ms either way. The 1,444
+  tiles of the cold session took 12.6 MiB on disk, about 9 KiB a tile. The kept runs took 78.4 MiB of heap beside 912
+  stored tiles.
+
+## 26. Far shadows from distant tiles: the data form
+
+Work order P4-R2 ([PLAN.md](PLAN.md)), under D30 and D31. Near shadows come from the light's depth and the rays
+through the occupancy bricks (ARCHITECTURE 4.7, 5.2), which reach only the held box, 320 blocks from the player at
+radius 20. A shadow cast by distant terrain, onto distant or near ground, needs distant terrain's own data. This
+section chooses that data's form, says how a frame reads it, what it costs and what P4-V3 reserves for it, what the
+tile store must keep for it, and what the preview must add for distant emitters. Nothing here is built; Phase 5 builds
+it. Figures called estimates are worked from measured rates, not measured.
+
+### 26.1 What the data must answer
+
+From a point, toward the sun or the moon: blocked, filtered, or lit. Opaque runs block. Leaves filter, by the
+sky-light rule of section 2 (one fifteenth a block). Water, detail runs and air pass; light under water is the water
+set's (21.4). The rays are long and cross tiles and levels: at a sun 5 degrees up, a ridge 200 blocks above a valley
+shades 2.3 km of it, and 1,000 blocks of relief 11.4 km. At reach 384 the ring set is 900 tiles of 64 by 64 columns at
+levels 0 to 7 (sections 1 and 3), cells of 1 to 128 blocks.
+
+### 26.2 Three forms weighed
+
+Memory is given for the 900 tiles of the rings and for the 1,152 tiles of full squares a walk needs (26.3). Frame
+costs are estimates at 2560 by 1440 on the RTX 3060.
+
+| Form | A column | Memory, 900 / 1,152 tiles | Frame | Against the runs |
+|---|---|---|---|---|
+| Height field per tile, the form of 26.3 | 32 bits; a column that is not plain also has its intervals, 32 bits each, in a list of 2,048 words a tile | 21.1 / 27.0 MiB (16 KiB of words and 8 KiB of list a tile) | A ray from each pixel at half resolution on each axis: 1.2 ms | The same answer, while the list holds every column that is not plain |
+| A coarse light layer: one more layer of the light's depth for each level, drawn from the tiles | 2,048² texels a level, 3/8 of a cell at reach 384 | 128 MiB, 256 with the scratch that drawing over frames needs, whatever the tiles; four times as much at reach 768 for the same texel | Redrawn for every 0.1 degree the light turns, every 0.33 s of a 20-minute day: 5 to 16 million faces (1.4 to 4.3 a column, section 5), 5 to 15 ms at the distant line's 0.93 ms a million, 0.2 to 0.5 ms a frame over 32 frames, every frame | Exact to what is drawn, but the shadow moves in steps: at a sun 5 degrees up a step moves the end of a 200-block ridge's shadow by 46 blocks |
+| A march over run columns: the runs on the GPU | A 16-bit offset and 32 bits for each interval that blocks or filters, 1 to 4.6 of them (the collapsed runs, section 5, bound it) | 24 to 82 KiB a tile: 21 to 72 / 27 to 92 MiB | Two dependent loads a node: 2.4 ms | Exact |
+
+The ray's estimate: 921,600 rays (1280 by 720) at about 20 nodes a ray, at the 15.6 billion nodes a second the brick
+walk reaches for rays toward the sun (research R4, 7.8); 518,400 rays and 0.7 ms at 1920 by 1080. A node of the height
+field is one 32-bit load and a comparison, which is what a brick walk's cell costs. Twenty nodes is a ray at a
+middling sun over local relief of a few tens of blocks; a ray passes a tile whole once it is above the tile's highest
+top (26.4), so cells are walked only near its start. At a sun 5 degrees up in mountains it may be three times that,
+and then a quarter of those pixels is traced each frame and the rest taken from the frame before by the temporal
+pass's reprojection (ARCHITECTURE 4.8).
+
+**Recommended: the height field per tile, confirmed,** in the form below. It takes a fifth of the light layer's memory
+or less and grows with the tiles, not with a light box; it reads each frame's light, so it never steps; and it is
+exact wherever the run columns are, in a third to all of their memory and half their loads. The light layer stays the
+fallback (26.4).
+
+### 26.3 The form: a word a column, leaves as a band, and exact columns
+
+Each column of a tile has one 32-bit word. Heights are blocks above the tile's floor; a tile is at most 4,096 blocks
+tall and a top is exclusive, so a height takes 13 bits.
+
+| Bits | Field |
+|---|---|
+| 0 to 12 | The top: the top of the highest run that blocks or filters, opaque or leaves; 0 where none does |
+| 13 to 25 | The opaque top: the top of the highest opaque run |
+| 26 to 29 | Leaves: the blocks of leaves in a band directly under the top, 0 to 15, saturating; 15 filter all light, as in the sky-light rule |
+| 30 | Exact: the column is not plain. Bits 13 to 29 then hold the index of its first interval in the tile's list (11 bits) and their number (6 bits) |
+| 31 | Spare |
+
+A column is **plain** when, above its lowest space, it is opaque up to the opaque top, then space, then at most one
+band of leaves ending at the top. That covers open ground, a cliff, a water bed and the common crown over open ground,
+whose gap under the leaves passes a low sun. A column is not plain where an opaque run stands over space (an overhang,
+an arch, the lip of a cave mouth), where leaves lie in two bands, or where leaves stand under an opaque run.
+
+**The list** holds, for each column that is not plain, one 32-bit word for each interval that blocks or filters, from
+the top down: its bottom (13 bits), its top (13 bits), its kind, opaque or leaves (2 bits), 4 bits spare. A tile has
+2,048 words, 8 KiB. A column that does not fit is written as opaque from its top down, which makes its shadow longer
+and never lets light through, and is counted.
+
+Beside the words each tile keeps its highest top (16 bits) and each level the highest top in its square.
+
+- **Derived on the build thread.** The words and the list are taken from the collapsed `RunTile` after meshing, beside
+  the tints, and travel with the built tile. `collapseBuried` joins only opaque runs at or below the lowest space of
+  the column and its four neighbors, so every interval the words need survives it. One pass over 2.7 to 4.6 runs a
+  column is estimated at tens of microseconds, against 1.5 to 4.1 ms (the medians of section 5) to mesh the tile.
+  Nothing runs on a thread of Quadrature's own.
+- **On the GPU, a square for each level.** A level's tiles lie at the ring's even tile positions, 12 by 12 at reach
+  384 (8, 16 and 24 a side at 256, 512 and 768). Each level is a layer of a two-dimensional array texture of unsigned
+  32-bit words, 768 by 768 at reach 384, a tile's slot found by its position wrapped by the square's side, so that
+  moving the square moves nothing, as the scene's lookup is addressed (ARCHITECTURE 5.1). The lists are one buffer
+  texture, 2,048 words a slot. Both are written through the driver, never mapped and never read back.
+- **Full squares.** A ring is its level's square less the square of the level below, but a walk at one level crosses
+  the whole square. Each tile of the hole is derived from its four children, each cell taking the highest top, opaque
+  top and leaves of its four and never exact: 36 tiles at each level above 0 at reach 384, 252 in all, 1,152 slots
+  with the rings' 900. A tile that has not arrived is filled from its parent, each of its cells the word of the
+  parent's cell under it, so a walk never meets a tile it knows nothing of. Both are a small compute pass when a tile
+  is placed.
+
+### 26.4 How a frame reads it
+
+**The shadow ray (proposed).**
+
+1. **Which pixels.** Every pixel of the targets whose path toward the light leaves what the light's depth and the
+   bricks cover: distant pixels, and near pixels from where their ray leaves the held box. A pixel that near data
+   already finds in shadow takes no far ray.
+2. **Start.** The position from the depth target, lifted along the normal from the target by a quarter of the cell of
+   its level; the level is the finest whose square holds the column, which is the level drawn there outside the
+   crossfade. A near pixel's ray starts where it leaves the box, in level 0.
+3. **The walk.** Across the level's cells in two dimensions along the light's horizontal direction, each step crossing
+   the nearer of the next cell boundaries in x and z (Amanatides and Woo, as the brick walk does, ARCHITECTURE 5.2),
+   the ray's height where it enters a cell worked out afresh from its origin, never accumulated. The ray climbs toward
+   the light, so it is lowest where it enters a cell, and a column is a box of the cell's width: under the opaque top
+   the ray ends blocked; in the band of leaves it counts the leaves it crosses; under the top of an exact column it
+   tests the column's intervals.
+4. **Nodes.** A tile whose highest top lies below the ray where it enters the tile is passed whole, and a ray above
+   its level's highest top ends lit. Leaving its level's square, the walk goes on in the next coarser level from the
+   same origin; past the outermost square the ray is lit. Like the brick walk, it reads one level of cells and one
+   number for a larger node, not a hierarchy of heights.
+5. **Result.** A light factor (1 lit, 0 blocked, one less a fifteenth for each block of leaves between) and the
+   distance to what ended the ray, into a target at half the resolution on each axis, brought up to the picture by
+   depth. Shading multiplies the light's term by the smaller of the near and far factors. Each frame's rays take that
+   frame's light, so the shadow does not step as the light turns.
+
+**The shadow-map pass (the fallback).** The coarse light layer can be drawn from the same words instead of from the
+tiles' meshes: each column a box from its opaque top down, instanced from its level's words, with an exact column's
+intervals as boxes of their own, into one layer for each level, by tiles over frames as the light's depth is drawn.
+The words serve it unchanged. It is built only if the rays' measured cost exceeds their reserve, at the memory and
+redraw cost of 26.2.
+
+**Not proposed:** a sweep of the field along the light's direction that carries a shadow height from line to line, and
+horizon angles kept for each column, including the two that would serve the single plane the sun and the moon travel
+in (ARCHITECTURE 4.7). Either would read each column once a light step and almost nothing a pixel, and either lies
+near claims in force (26.9). Whether either may be used is the user's decision.
+
+### 26.5 Error against the run columns
+
+- **Plain and exact columns:** none. The words with the list answer as a walk over the runs does.
+- **A column the list cannot hold** is filled from its top down: under an overhang its shadow is too long; light never
+  passes where the runs block it.
+- **Cells wider than a block:** the words describe the preview's column for the cell (its footprint rule, section 1),
+  so the shadow is the shadow of the terrain the picture shows, not of the world's blocks.
+- **Derived tiles:** a cell of the hole is as high as the highest of its four children, so a shadow cast from inside
+  the hole onto the ring around it can reach farther by the relief inside one child cell. A tile not yet arrived casts
+  its parent's shadow until it does.
+- **The crossfade:** a pixel drawn by the other level of the band reads its own level's word, which can stand off its
+  surface by that level's relief inside a cell; the start's lift and a bias by level, tuned against frames in Phase 5,
+  keep it from shadowing itself.
+- **Edits:** inside the held box the bricks answer. Outside it, an overlay patch changes a tile's runs (22.5) and its
+  words are taken again.
+- **Not measured:** how many columns are not plain, by level. Phase 5's first step counts them on Riven's sampler at
+  the two windows of section 5, sizes the list from the count, and checks the walk against a walk over the runs in
+  `core`, to the bit, as the brick walk is checked against `BrickTrace`.
+
+### 26.6 The reserve for P4-V3
+
+Counted in distant terrain's line, since it grows with the reach and exists only with distant terrain, and added to
+what P4-V3 measures for distant terrain on against off when S8's and S9's bars are set:
+
+| Reach | Tiles of the full squares | Words | Lists | Ray targets at 2560 by 1440 | Video memory |
+|---|---|---|---|---|---|
+| 256 | 512 | 8 MiB | 4 MiB | 7 MiB | 19 MiB |
+| 384 | 1,152 | 18 MiB | 9 MiB | 7 MiB | 34 MiB |
+| 512 | 2,048 | 32 MiB | 16 MiB | 7 MiB | 55 MiB |
+| 768 | 4,608 | 72 MiB | 36 MiB | 7 MiB | 115 MiB |
+
+- **Ray targets:** two at half resolution on each axis, the frame's and the history, of two 16-bit numbers a pixel:
+  7.0 MiB at 2560 by 1440, 4.0 MiB at 1920 by 1080, 15.8 MiB at 3840 by 2160.
+- **GPU a frame:** 1.2 ms at 2560 by 1440 and 0.7 ms at 1920 by 1080 for the rays (26.2), and under 0.05 ms for the
+  derived tiles.
+- **Client thread:** a tile placed uploads its 16 KiB of words and its list, under 0.05 ms a frame at the fill's rate.
+  **Build threads:** tens of microseconds a tile.
+- **Heap:** none kept; the words are taken from the run tiles that 22.5 keeps.
+
+### 26.7 What the tile store keeps for it
+
+The store of P4-B2 serves far shadows from the runs it keeps (22.5): the collapsed runs of every column hold every
+interval the words and the list need, so the words are taken again when a stored tile is loaded and meshed, and
+nothing for shadows is stored. Beside the runs it must keep:
+
+- **The tile's emitters** (26.8), from the preview and from overlay patches, under the same preview and overlay
+  versions as the runs.
+- **The runs whole, as collapsed,** never reduced further to tops or to meshes. A store that keeps meshes to skip
+  meshing after a join keeps the runs beside them, or the tile's words and list beside the mesh (16 KiB and up to 8
+  KiB a tile) under a version of the words' format.
+
+Derived tiles (26.3) are not stored; they are taken from the stored tiles of the level beside them.
+
+### 26.8 Distant emitters: the requisition
+
+D31 asks for an emitter kind in the preview's runs and in the overlay's patches. Today Cubature's preview interface
+(`ICubicTerrainPreview.ColumnConsumer.addRun`) takes non-emitting solid, transparent and light-filtering states and
+still source water, and documents that other fluids and emitters fail; Riven's preview shows buried lava as rock
+(22.1). A lava lake at night is dark from afar, and a town's torches, smaller than any cell, never reach a tile.
+Written for the user to take to Riven, with the interface addition it needs taken to Cubature, each approved in its
+own repository:
+
+*Requisition.* (1) **Emitting runs.** `addRun` accepts a state that emits light wherever the preview's exposure rule
+shows it, the sky or a tile's side reaching it: emitting full cubes as they stand (glowstone, magma, sea lanterns,
+jack o'lanterns, any mod's emitting full cube), and lava as a fluid run of still source lava, under the same terms as
+water. No field codes the strength: the state is named and its strength is its own light value, 1 to 15, the value the
+game's light reads for that state (`getLightValue`); Quadrature reads the value and the color from its material table.
+(2) **Emitters smaller than the cell.** A new `ColumnConsumer.addEmitter(int y, IBlockState state, int count)`, by
+default doing nothing, called after a column's runs and before the next `begin`, once for each emitting state in the
+column's footprint that no run shows: `y` the absolute Y of the highest such block, `state` the emitting state, whose
+light value is the strength, and `count` the number of such blocks in the footprint, 1 to 65,535, saturating, which
+codes how much of the cell emits. Torches, fire, end rods, lit redstone ore and other emitters that are not full cubes
+come only this way, and only where the exposure rule would show them; at a footprint of 1 a run's emitter is never
+reported again. A preview that places no emitters calls nothing. (3) **The overlay.** Cubature's reduction of an
+edited cube (22.3) passes emitting runs as runs and the rest as the same emitter records, keyed by cell, in each
+patch, so that a town's torches reach a client as counts.
+
+Quadrature keeps a tile's emitters as a list of 64-bit records (the column, 12 bits; the height above the floor, 13;
+the material, 13; the count, 16), stored with the tile (26.7). How they light the picture, as an emissive term on a
+coarse cell and as lights near the camera, is Phase 5's; distant tiles have sky light and no block light until then.
+
+### 26.9 Searched before recommending, 2026-11-28
+
+A record, not a legal conclusion. Searched through general web searches for candidates, then each patent's Google
+Patents page with its claims as text; statuses are that page's on that day.
+
+- US 10,424,108 B2, "Shadow casting for an elevation data grid", Intergraph; priority 2017-03-03; active, anticipated
+  expiry 2038-04-10; EP 3590096 B1, JP 6899915 B2 and AU 2018227551 B2 active. Claim 1: a direction to the light, a
+  quadrant of the azimuth circle and a propagation mode chosen by it, "propagating a shadow horizon along the array of
+  elevation data by projection onto successive lines of elevation data", "recursively updating the shadow horizon
+  stored in a frontline buffer", and a binary shadow mask by whether a point lies above or below it. The sweep of 26.4
+  lies near it.
+- US 8,379,021 B1, "System and methods for rendering height-field images with hard and soft shadows", Adobe; priority
+  2008-01-30; active, anticipated expiry 2031-08-23. Claim 1: "determining a point of maximum elevation from a given
+  position of a surface", the point whose line from the position makes the greatest angle with the horizon, computing
+  the light from a source, and rendering a height field with shadowing that depends on both; dependent claims add
+  sweeps across cross-sections away from the light (5) and a convex hull of earlier points in a scan line (12).
+  Horizon angles per column lie near it.
+- US 7,170,527 B2, "Interactive horizon mapping", Microsoft; priority 2001-06-26; expired, fees unpaid (2021). US
+  9,530,244 B2, "Method and apparatus for shadow estimation and spreading", priority 2014-11-11; expired, fees unpaid.
+  Its claim 1 builds plumb-line walls between elevation points and a shadow map from the light's position, which is
+  near the fallback light layer drawn from the words.
+- No patent was found claiming a ray walked across a height field's cells, with or without a maximum per larger node
+  (searches for ray and height-field intersection with maximum mipmaps, ray marching over height maps for terrain
+  shadows, and quadtrees of minimum and maximum heights). The work is published: Musgrave, "Grid tracing: fast ray
+  tracing for height fields", Yale, 1988; Cohen and Shaked, "Photo-realistic imaging of digital terrains",
+  Eurographics 1993, with a quadtree of maximum heights; Tevs, Ihrke and Seidel, "Maximum mipmaps for fast, accurate,
+  and scalable dynamic height field rendering", I3D 2008 (http://www.tevs.eu/files/i3d08.pdf); Dick, Krüger and
+  Westermann, "GPU ray-casting for scalable terrain rendering", Eurographics 2009 areas papers. The occupancy family
+  of research R4, 7.8a (Movidius, now Intel) claims bits of voxel occupancy at several levels; the walk of 26.4 reads
+  heights at one level of cells and one number a tile.
+- Practice: CRYENGINE V's manual, "Ray Traced Shadows", casts sun shadows from the whole heightmap up to 8 km at a low
+  screen resolution, brought up by depth, from the terrain's own height textures
+  (https://docs.cryengine.com/display/CEMANUAL/Ray+Traced+Shadows). Horizon methods: Timonen and Westerholm, "Scalable
+  height field self-shadowing", Eurographics 2010 (horizons for a set of azimuths in time linear in the field);
+  Stewart, "Fast horizon computation at all points of a terrain with visibility and shading applications", IEEE TVCG
+  4(1), 1998; "High-quality shadows for streaming terrain rendering", a Eurographics 2015 short paper keeping
+  precomputed far shadows for a whole day at about 3 bits a sample.
+
+No PROVENANCE record is added: nothing is built. The walk's record, citing Amanatides and Woo and the height-field
+sources above, is added with its code in Phase 5.

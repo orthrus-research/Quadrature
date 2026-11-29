@@ -21,11 +21,16 @@ final class Tiles {
     static final int AIR = code(0, RunTile.AIR);
 
     static RunTile fill(Blocks blocks) {
+        return fill(blocks, (x, z) -> x * 1000 + z);
+    }
+
+    /** As {@link #fill(Blocks)}, with each column's tint from {@code tint}. */
+    static RunTile fill(Blocks blocks, java.util.function.IntBinaryOperator tint) {
         RunTile tile = new RunTile(FLOOR, CEILING);
         tile.reset(0, 0, 0);
         for (int z = -1; z <= RunTile.CELLS; z++) {
             for (int x = -1; x <= RunTile.CELLS; x++) {
-                tile.beginColumn(x * 1000 + z);
+                tile.beginColumn(tint.applyAsInt(x, z));
                 int from = FLOOR;
                 int held = blocks.at(x, z, FLOOR);
                 for (int y = FLOOR + 1; y <= CEILING; y++) {

@@ -81,8 +81,12 @@ same view.
 | Profile | Use |
 |---|---|
 | `exact` | Frames must be identical |
-| `near` | Near terrain only, no Distant Horizons: 0.1% changed, mean 0.05 |
-| `repeat` | With Distant Horizons, settled: 2% changed, mean 1.0 |
+| `near` | Near terrain only: 0.1% changed, mean 0.05 |
+| `repeat` | Distant terrain shown, captured settled: 2% changed, mean 1.0 |
+
+`repeat`'s limits were set on 2026-11-13 from runs with Distant Horizons drawing the distance
+(measured repeatability, below). Quadrature's own distant terrain, captured settled, passes it
+with a worst changed fraction of 0.0012% (settled captures, below).
 
 `profile` also takes the path of a profile of one's own: a JSON file with `channelThreshold`,
 `maxChangedFraction` and `maxMeanAbsolute`.

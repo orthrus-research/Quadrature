@@ -112,6 +112,11 @@ public final class TerrainHook {
         /** One line for the timing log. */
         String summary();
 
+        /** Whether water is written into the water set at the translucent pass, rather than drawn among the translucents. */
+        default boolean writesWaterSet() {
+            return false;
+        }
+
         /** Writes the images that waited for the shading stage to run. */
         default void writeImagesDue() {
         }
@@ -411,6 +416,45 @@ public final class TerrainHook {
     /** Removes a writer added by {@link #addTargetWriter}; from inside a call, from the next pass. */
     public static void removeTargetWriter(Runnable writer) {
         targetWriters.remove(writer);
+    }
+
+    private static final cc.orthrus.quadrature.core.frame.TargetWriters waterWriters =
+        new cc.orthrus.quadrature.core.frame.TargetWriters();
+
+    /**
+     * Adds something that writes water into the water set besides near terrain (DISTANT 21.4), such as distant
+     * terrain. It is called on the client thread at the translucent pass of every world pass in which near terrain
+     * writes the set, before near water is written, in the order writers were added; one added or removed from
+     * inside a call takes effect from the next pass, and one that throws is removed and logged once.
+     *
+     * <p>On entry the set's framebuffer is bound, sharing the picture's depth, with the viewport the game set; blending
+     * is off, the depth test is on as the game set it and depth writes are on. A writer writes its water's color, lit
+     * and fogged, with its cover in alpha, unblended, so that the nearest water fragment of a pixel is the one kept. It
+     * leaves the state it found but for the framebuffer, the viewport, the program, the vertex array and the buffers
+     * bound, which near terrain binds again after the call.
+     */
+    public static void addWaterWriter(Runnable writer) {
+        waterWriters.add(writer);
+    }
+
+    /** Removes a writer added by {@link #addWaterWriter}; from inside a call, from the next pass. */
+    public static void removeWaterWriter(Runnable writer) {
+        waterWriters.remove(writer);
+    }
+
+    /**
+     * Whether near terrain writes water into the water set at this world's translucent pass, so that a water writer
+     * is called there; where it does not, water is drawn among the translucents, or by the game. Client thread.
+     */
+    public static boolean writesWaterSet() {
+        Drawer installed = drawer;
+        return installed != null && installed.active() && installed.writesWaterSet();
+    }
+
+    /** Calls the water writers. For near terrain, with the set bound. */
+    static void runWaterWriters() {
+        waterWriters.run(null, (writer, thrown) -> cc.orthrus.quadrature.Quadrature.LOGGER.error(
+            "A writer of the water set threw and is removed: {}: {}", writer, thrown.toString()));
     }
 
     /** For the frame's host, after the shading stage has run: writes the images that waited for it. */

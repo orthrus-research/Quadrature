@@ -10,9 +10,9 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL45;
 
 /**
- * The water set (DISTANT 21.4), its second step: one water surface a pixel, decided by depth alone, then laid over the
- * picture once. Near water is written into it without blending, through the depth the picture has, so that the
- * nearest water fragment is the one kept and water's depth is in the frame as before. The composite then blends the
+ * The water set (DISTANT 21.4): one water surface a pixel, decided by depth alone, then laid over the picture once.
+ * Near water and distant water are written into it without blending, through the depth the picture has, so that the
+ * nearest water fragment is the one kept, whichever writes it, and water's depth is in the frame as before. The composite then blends the
  * set's color over the picture by its alpha, under the blend the game set for its translucent pass, so that a pixel
  * with one water surface over it comes out as the sorted draw gave it.
  *
@@ -78,6 +78,16 @@ final class WaterSet {
         GL45.glClearNamedFramebufferfv(framebuffer, GL11.GL_COLOR, 0, new float[] {0, 0, 0, 0});
         framesWritten++;
         return true;
+    }
+
+    /** Whether the set can be made: false once it could not, for the rest of the run. */
+    boolean usable() {
+        return !broken;
+    }
+
+    /** Binds the set again, after a writer of another's has bound something else; only between begin and end. */
+    void rebind() {
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
     }
 
     /** Puts the picture's framebuffer back, after water has been written. */

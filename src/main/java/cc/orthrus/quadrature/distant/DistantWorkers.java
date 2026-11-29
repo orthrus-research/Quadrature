@@ -6,6 +6,7 @@ import cc.orthrus.quadrature.core.lod.RunMesher;
 import cc.orthrus.quadrature.core.lod.RunTile;
 import cc.orthrus.quadrature.core.lod.TileKey;
 import cc.orthrus.quadrature.core.lod.TileMesh;
+import cc.orthrus.quadrature.core.lod.TileRuns;
 
 import io.github.opencubicchunks.cubicchunks.api.client.IClientPreviewWork;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
@@ -31,9 +32,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * two threads unless {@code -Dquadrature.distant.threads} says otherwise, at the lowest priority.
  * That setting has no effect while Cubature's pool is used.
  *
- * <p>A task samples one tile with its apron from the terrain preview, joins its buried strata,
- * meshes it, and leaves the result in a queue the client thread empties. Each thread keeps one
- * tile, mesher and mesh for all its tasks.
+ * <p>A task reads one tile from the tile store ({@link DistantStore}) if a file there holds it for
+ * the versions asked, or else samples it with its apron from the terrain preview, joins its buried
+ * strata and writes it to the store; either way it meshes it and leaves the result, with its runs,
+ * in a queue the client thread empties. Each thread keeps one tile, mesher and mesh for all its
+ * tasks.
  */
 final class DistantWorkers {
 
@@ -43,13 +46,14 @@ final class DistantWorkers {
     /** A task's outcome when it has no tile to hand over. */
     static final class Ended {
         final long key;
-        final long generation;
+        /** The schedule's ticket of the build. */
+        final long ticket;
         /** Whether the preview was withdrawn or the tile abandoned, which is no fault of the tile's. */
         final boolean withdrawn;
 
-        Ended(long key, long generation, boolean withdrawn) {
+        Ended(long key, long ticket, boolean withdrawn) {
             this.key = key;
-            this.generation = generation;
+            this.ticket = ticket;
             this.withdrawn = withdrawn;
         }
     }
@@ -89,19 +93,37 @@ final class DistantWorkers {
      * or by the client thread when the task was cancelled or withdrawn before its job could.
      */
     private final class Request implements IClientPreviewWork.Job {
-        final long key;
-        final long generation;
+        final Build build;
         final AtomicBoolean told = new AtomicBoolean();
         IClientPreviewWork.Task task;
 
-        Request(long key, long generation) {
-            this.key = key;
-            this.generation = generation;
+        Request(Build build) {
+            this.build = build;
         }
 
         @Override
         public void run(ICubicTerrainPreview.Sampler sampler, IClientPreviewWork.Task running) {
-            DistantWorkers.this.run(sampler, key, generation, this, running);
+            DistantWorkers.this.run(sampler, null, build, this, running);
+        }
+    }
+
+    /** What a task is to build. */
+    static final class Build {
+        final long key;
+        final long ticket;
+        /** The overlay version the tile is built for: a stored file must carry it. */
+        final long overlayVersion;
+        /** Whether to sample the preview whatever the store holds, and leave the store as it is. */
+        final boolean fresh;
+        /** The store to read and write, or null. */
+        final DistantStore store;
+
+        Build(long key, long ticket, long overlayVersion, boolean fresh, DistantStore store) {
+            this.key = key;
+            this.ticket = ticket;
+            this.overlayVersion = overlayVersion;
+            this.fresh = fresh;
+            this.store = store;
         }
     }
 
@@ -148,16 +170,32 @@ final class DistantWorkers {
     }
 
     /**
-     * Builds one tile from a preview; its result, or its end, is found later in the queues. Tiles
-     * are handed in in the schedule's order, which is the order they run in.
+     * Builds one tile, from the store or the preview; its result, or its end, is found later in the
+     * queues. Tiles are handed in in the schedule's order, which is the order they run in.
      */
-    void submit(ICubicTerrainPreview preview, long key, long generation) {
+    void submit(ICubicTerrainPreview preview, Build build) {
         if (work != null) {
-            Request request = new Request(key, generation);
-            requests.put(key, request);
+            Request request = new Request(build);
+            requests.put(build.key, request);
             request.task = work.submit(order++, request);
             return;
         }
+        fallback().execute(() -> run(null, preview, build, null, null));
+    }
+
+    /**
+     * Runs other work of distant terrain's on the threads tiles are built on, after every tile
+     * handed in before it: on Cubature's pool, only while a preview is attached.
+     */
+    void submit(Runnable job) {
+        if (work != null) {
+            work.submit(Long.MAX_VALUE, (sampler, task) -> job.run());
+        } else {
+            fallback().execute(job);
+        }
+    }
+
+    private ExecutorService fallback() {
         if (pool == null) {
             AtomicInteger made = new AtomicInteger();
             pool = Executors.newFixedThreadPool(THREADS, task -> {
@@ -167,7 +205,7 @@ final class DistantWorkers {
                 return thread;
             });
         }
-        pool.execute(() -> run(preview.createTerrainPreviewSampler(), key, generation, null, null));
+        return pool;
     }
 
     /**
@@ -184,7 +222,7 @@ final class DistantWorkers {
                 // A job tells its own failures; this is one that escaped it.
                 Request request = (Request) task.job();
                 if (request.told.compareAndSet(false, true)) {
-                    ended.add(new Ended(request.key, request.generation, false));
+                    ended.add(new Ended(request.build.key, request.build.ticket, false));
                 }
             }
         }
@@ -194,13 +232,15 @@ final class DistantWorkers {
         for (Request request : requests.values()) {
             if (request.task != null && request.task.state() == IClientPreviewWork.WITHDRAWN
                 && request.told.compareAndSet(false, true)) {
-                ended.add(new Ended(request.key, request.generation, true));
+                ended.add(new Ended(request.build.key, request.build.ticket, true));
             }
         }
     }
 
-    private void run(ICubicTerrainPreview.Sampler sampler, long key, long generation, Request request,
+    private void run(ICubicTerrainPreview.Sampler sampler, ICubicTerrainPreview preview, Build build, Request request,
         IClientPreviewWork.Task task) {
+        long key = build.key;
+        long ticket = build.ticket;
         try {
             Scratch own = scratch.get();
             int level = TileKey.level(key);
@@ -208,45 +248,59 @@ final class DistantWorkers {
             int originX = Math.toIntExact(TileKey.originX(key));
             int originZ = Math.toIntExact(TileKey.originZ(key));
             long started = System.nanoTime();
-            own.tile.reset(level, originX, originZ);
-            own.lastState = null;
-            // Each cell is sampled at its middle, with the cell's width as its footprint.
-            for (int z = -1; z <= RunTile.CELLS; z++) {
-                if (task != null) {
-                    if (task.cancelled()) {
-                        // Cancelled, or its preview gone: the client thread tells its end if this cannot.
-                        tell(request, new Ended(key, generation, true));
+            TileRuns runs = build.store == null || build.fresh ? null : build.store.read(key, build.overlayVersion);
+            boolean fromStore = runs != null;
+            if (fromStore) {
+                runs.into(own.tile);
+            } else {
+                if (sampler == null) {
+                    sampler = preview.createTerrainPreviewSampler();
+                }
+                own.tile.reset(level, originX, originZ);
+                own.lastState = null;
+                // Each cell is sampled at its middle, with the cell's width as its footprint.
+                for (int z = -1; z <= RunTile.CELLS; z++) {
+                    if (task != null) {
+                        if (task.cancelled()) {
+                            // Cancelled, or its preview gone: the client thread tells its end if this cannot.
+                            tell(request, new Ended(key, ticket, true));
+                            return;
+                        }
+                        // Where the governor has lowered how many tiles may run, this one waits its turn.
+                        task.checkpoint();
+                    } else if (abandoned.contains(key)) {
+                        // The tile left every ring while it was being sampled: stop here.
+                        abandoned.remove(key);
+                        ended.add(new Ended(key, ticket, true));
                         return;
                     }
-                    // Where the governor has lowered how many tiles may run, this one waits its turn.
-                    task.checkpoint();
-                } else if (abandoned.contains(key)) {
-                    // The tile left every ring while it was being sampled: stop here.
-                    abandoned.remove(key);
-                    ended.add(new Ended(key, generation, true));
-                    return;
+                    for (int x = -1; x <= RunTile.CELLS; x++) {
+                        sampler.sampleColumn(originX + x * cell + cell / 2, originZ + z * cell + cell / 2, cell, own);
+                    }
                 }
-                for (int x = -1; x <= RunTile.CELLS; x++) {
-                    sampler.sampleColumn(originX + x * cell + cell / 2, originZ + z * cell + cell / 2, cell, own);
-                }
+                own.tile.finish();
+                own.tile.collapseBuried();
+                runs = TileRuns.of(own.tile);
             }
-            own.tile.finish();
             long sampled = System.nanoTime();
-            own.tile.collapseBuried();
             own.mesher.mesh(own.tile, own.mesh);
             BuiltTile result = spare.poll();
             if (result == null) {
                 result = new BuiltTile();
             }
-            result.set(key, generation, own.mesh, sampled - started, System.nanoTime() - sampled);
+            result.set(key, ticket, own.mesh, sampled - started, System.nanoTime() - sampled, runs, fromStore);
             if (request == null || request.told.compareAndSet(false, true)) {
                 built.add(result);
             } else {
                 spare.add(result);
             }
+            if (!fromStore && build.store != null && !build.fresh) {
+                // After the tile is handed over, so that writing it does not hold the picture back.
+                build.store.write(key, runs, build.overlayVersion);
+            }
         } catch (TerrainPreviewWithdrawnException | InterruptedException withdrawn) {
             // The world is closing or was replaced: the tile is dropped and nothing is wrong.
-            tell(request, new Ended(key, generation, true));
+            tell(request, new Ended(key, ticket, true));
         } catch (RuntimeException | Error failure) {
             if (!failureLogged) {
                 failureLogged = true;
@@ -254,7 +308,7 @@ final class DistantWorkers {
                     + TileKey.x(key) + ", " + TileKey.z(key) + " failed; later failures are counted, not logged.",
                     failure);
             }
-            tell(request, new Ended(key, generation, false));
+            tell(request, new Ended(key, ticket, false));
         }
     }
 
@@ -279,15 +333,18 @@ final class DistantWorkers {
         if (request != null && request.task != null) {
             request.task.cancel();
             if (request.told.compareAndSet(false, true)) {
-                ended.add(new Ended(key, request.generation, true));
+                ended.add(new Ended(key, request.build.ticket, true));
             }
         }
     }
 
-    /** Forgets a tile's task, once its end has been taken. */
-    void settled(long key) {
+    /** Forgets a tile's task, once the end of the build with this ticket has been taken. */
+    void settled(long key, long ticket) {
         abandoned.remove(key);
-        requests.remove(key);
+        Request request = requests.get(key);
+        if (request != null && request.build.ticket == ticket) {
+            requests.remove(key);
+        }
     }
 
     /** The next finished tile, or null. Give it back with {@link #recycle} once it is stored. */
