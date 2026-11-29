@@ -225,6 +225,7 @@ final class Distant {
         if (FrameTailLog.ENABLED) {
             MinecraftForge.EVENT_BUS.register(new FrameTailLog(() -> workers == null ? 0 : workers.running()));
         }
+        MinecraftForge.EVENT_BUS.register(new LeaveWatch(this));
     }
 
     /** Starts distant terrain if a cube source exists. */
@@ -499,6 +500,32 @@ final class Distant {
         release();
         selectedX = Long.MIN_VALUE;
         selectedZ = Long.MIN_VALUE;
+    }
+
+    /**
+     * The world was left with none in its place: the menu, or a connection the server closed. Every
+     * tile is let go and the arena's pages are deleted now. A world replaced by another, as a change
+     * of dimension does, is followed at that world's first pass instead ({@link #follow}), which lets
+     * the tiles go and keeps the pages for the new world; with no world there is no pass to do it, so
+     * the client tick asks for this. Does nothing while no world is followed and nothing is held.
+     */
+    void left() {
+        if (worldIdentity == -1 && preview == null && arena.pages() == 0) {
+            return;
+        }
+        int held = residents.size();
+        int building = inFlight.size();
+        int pages = arena.pages();
+        long used = arena.usedBytes();
+        forget();
+        worldIdentity = -1;
+        preview = null;
+        arena.dispose();
+        DistantHook.sampling(false);
+        unsettle();
+        Quadrature.LOGGER.info(String.format("Distant terrain: the world was left: %d tiles let go (%.1f MiB), %d on "
+            + "their way withdrawn, %d arena pages deleted; %d tiles held now, arena %.1f MiB.", held, used / 1048576.0,
+            building, pages, residents.size(), arena.capacityBytes() / 1048576.0));
     }
 
     private void fillView(Entity viewer, float partialTicks, Minecraft minecraft) {

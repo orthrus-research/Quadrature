@@ -2266,6 +2266,9 @@ Each is a system property, read once, and costs nothing when unset.
 | `quadrature.terrain.neighbors=all` | Every change of a touching cube rebuilds a cube, as before the side-aware rebuilds: the source's own NEIGHBOR changes are followed and what a build read is not consulted |
 | `quadrature.terrain.causes=true` | Counts each cube's hand-in to be built by the first of its causes (arrival, resend, blocks, light, biomes, a touching cube alone) and whether each rebuild drew the same as the mesh it replaced, by a hash of its vertices made on the build's thread; appended to the terrain's summary |
 | `quadrature.rays.fetch=texture` | The trace reads the lookup and bricks through their buffer textures instead of storage blocks |
+| `quadrature.test.rejoin=<seconds>` | When the server closes the connection, as a kick does, the client joins the same server again that many seconds after its disconnection screen opens, at most `quadrature.test.rejoinTimes` times (1): a tour leaves and rejoins a world in one client by kicking the player at a view (DISTANT 28) |
+| `quadrature.test.screenShots=<ms>,...` | After each jump of more than 8 blocks, at each delay, saves the whole screen as the player sees it, the hand and the interface included, as `screen-<jump>-<delay>ms.png` among the game's screenshots; a tour's own captures come before the hand |
+| `quadrature.test.flight=<ticks>` | A chat line `quadrature flight <wait> <seconds> <speed>`, sent to the player by a view's `tellraw`, flies the player straight ahead at a fixed height after the wait, one step a client tick, and saves the whole screen every that many ticks as `screen-flight-<flight>-<tick>.png` |
 
 An out-of-memory error from the game loop is one the game catches itself: it frees what it can,
 drops the world, shows its memory screen and logs nothing, so a run then waits on views that never

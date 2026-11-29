@@ -121,6 +121,16 @@ public final class Quadrature {
         if (cc.orthrus.quadrature.dev.PickingCheck.ON) {
             MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.dev.PickingCheck());
         }
+        // Diagnostics for robustness tours, each off unless its property is set.
+        if (cc.orthrus.quadrature.platform.Rejoin.SECONDS > 0) {
+            MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.platform.Rejoin());
+        }
+        if (cc.orthrus.quadrature.platform.ScreenShots.on()) {
+            MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.platform.ScreenShots());
+        }
+        if (cc.orthrus.quadrature.platform.TestFlight.isOn()) {
+            MinecraftForge.EVENT_BUS.register(new cc.orthrus.quadrature.platform.TestFlight());
+        }
     }
 
     /**
