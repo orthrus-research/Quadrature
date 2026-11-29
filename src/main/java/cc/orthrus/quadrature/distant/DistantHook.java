@@ -107,22 +107,22 @@ public final class DistantHook {
     }
 
     /**
-     * The game has just set its fog for the world, complete at its view distance, which it takes
-     * from its settings as chunks times sixteen.
-     * While distant terrain draws, the game's ordinary fog (linear, complete at the view distance)
-     * is given distant terrain's two distances instead, so near terrain, everything the game draws
-     * in the world and distant terrain fade by one rule. Any other fog is left alone: under water or
-     * lava, in blindness, inside a cloud, or whatever another mod has set, none of which is linear
-     * and ends at the view distance.
+     * The game has just set its fog for the world, complete at its far plane: the view distance, or
+     * Cubature's vertical view distance where that is larger. While distant terrain draws, the game's
+     * ordinary fog (linear, from three quarters of its end, {@code WorldFog}) is given distant
+     * terrain's two distances instead, so near terrain, everything the game draws in the world and
+     * distant terrain fade by one rule. Any other fog is left alone: under water or lava, in
+     * blindness, inside a cloud, or whatever another mod has set.
      */
     public static void fog() {
         if (!REQUESTED || !sampling || !DistantSettings.FOG
             || DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL) {
             return;
         }
-        float far = Minecraft.getMinecraft().gameSettings.renderDistanceChunks * 16f;
-        if (GL11.glGetInteger(GL11.GL_FOG_MODE) != GL11.GL_LINEAR
-            || Math.abs(GL11.glGetFloat(GL11.GL_FOG_END) - far) > 0.01f) {
+        float start = GL11.glGetFloat(GL11.GL_FOG_START);
+        float end = GL11.glGetFloat(GL11.GL_FOG_END);
+        if (!cc.orthrus.quadrature.core.lod.WorldFog.ordinary(GL11.glGetInteger(GL11.GL_FOG_MODE) == GL11.GL_LINEAR,
+            start, end)) {
             return;
         }
         GlStateManager.setFogStart(DistantSettings.FOG_START);
@@ -131,7 +131,7 @@ public final class DistantHook {
             fogSaid = true;
             Quadrature.LOGGER.info("Distant terrain: the world's fog runs from {} to {} blocks for near and distant "
                 + "terrain alike, in place of the game's {} to {}.", DistantSettings.FOG_START,
-                DistantSettings.FOG_END, far * 0.75f, far);
+                DistantSettings.FOG_END, start, end);
         }
     }
 
