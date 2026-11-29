@@ -1248,6 +1248,21 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   level 0, where the smaller copies drop nothing (DISTANT 30). No code from another renderer.
 - Added: 2026-11-29
 
+### Arrival diagnostics: the probe after a jump, the coverage map under a pixel, the hold's reasons, the pop count
+- Code: `src/main/java/cc/orthrus/quadrature/terrain/ScreenProbe.java` (`probeAfterJump`, `columns`),
+  `core/src/main/java/cc/orthrus/quadrature/core/terrain/CoverageMap.java` (`floorCubeY`), `DistantProgram`
+  (`nearHeld`, the box view's two colors), `core/src/main/java/cc/orthrus/quadrature/core/lod/Pops.java`,
+  `Cover.drawnLevel`, `Distant.countPops`
+- Source: original. The walk of a ray across the grid of chunk columns steps from cell to cell at the nearest crossing
+  of a cell's side, the traversal of J. Amanatides and A. Woo, "A Fast Voxel Traversal Algorithm for Ray Tracing",
+  Eurographics 1987, in two dimensions. Facts used: the OpenGL 4.6 compatibility specification (the matrix queries,
+  normalized device coordinates); the pixel's ray from the inverse of the projection and model view, linear algebra.
+- Taken: the probe on a clock after a jump in place of settled frames; each probe point's ray walked across near
+  terrain's coverage map with each column's state, band and hold named; the box view's colors by the hold's reason;
+  over a square of places, the level that draws each since a jump and the places that turn coarser and back. Nothing
+  is drawn differently without them. No code from another renderer.
+- Added: 2026-11-29
+
 ### Distant tiles shown only beside ground no more than a level coarser, and an order that builds that ground first
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/Meet.java`, `Rings.java` (`meetFirst`,
   `meetDistance`), `TileSchedule.java` (`takeReleased` with a predicate, `shownChanged`, `lost`, `coming`),

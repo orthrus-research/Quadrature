@@ -3425,7 +3425,9 @@ apart, the same before and after. No wall shows in the frames at any delay; the 
 before, at most 8 at 4 to 12 s, nearly all of tiles nothing else stands in for. Under the ground nothing changed: the
 robust tour's chasm and caves views against the build before, one instance, are identical in the chasm and the clear
 view and within 8 levels on every pixel of the caves view; the first view, 180 blocks up over the land, differs on
-9.7% of its pixels, in near terrain's snow and river, which the kept world changes (runs 538 and 539).
+9.7% of its pixels, in near terrain's snow and river, which the kept world changes (runs 538 and 539). The kept
+tour's own settled views on every change against the build before: the join and the step identical, the far view
+1.4% apart in near terrain, as two runs of one drawing apart (runs 536, 537, 541 and 542).
 
 **Kept ground popping coarser and back** (`quadrature.distant.popLog`, `Pops`): of the places of 64 blocks within 48
 level 0 tiles of the viewer, those drawn coarser after the jump than they had already been since it, and of those
