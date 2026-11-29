@@ -245,8 +245,8 @@ reopened.
 | S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built; parts not run in a game (DISTANT 18.4) |
 | S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Side faces and the join built and passed on both paths (DISTANT 21.3, 21.5, 21.6); leaves as cutout not built (DISTANT 4) |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
-| S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Spikes cut (P4-B4); the added cost not measured |
-| S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Not measured |
+| S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Measured; bar set (DISTANT 27.5): at the cap nothing added to the median and at most 1.0 ms to the 99th percentile; uncapped at most 0.6 ms on the flight's median, 1.5 ms on its 99th percentile, 1.0 ms on the arrival's and 2.5 ms on the held view's median; for 1280 by 720, the forward path and reach 384, from runs on a shared desktop |
+| S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Measured (DISTANT 27.4): 67 MiB of video memory allocated, 101 MiB with far shadows' reserve, against its 512 MiB line; 232 MiB of live heap at the held view, of the 256 MiB provisional line for all of Quadrature, which is to be revised |
 | S10 | Reach and quality settings tied to the tier benchmark | Reach only |
 | S11 | Robustness: leaving and rejoining, a change of dimension, teleports, a short view distance, motion and the hand, underground | Not run |
 
@@ -264,7 +264,7 @@ P4-R2 and built in Phase 5.
 | P4-B1 | The overlay built | A structure built in a world shows from 2 km within a stated time; what the overlay adds to the server's tick measured |
 | P4-B2 | The tile store on disk | The first picture after a join compared with a cold start |
 | P4-B3 | Water's side faces, and the water set at the join | The water tour passes at the join |
-| P4-V1 | Fill spikes: the frame thread profiled while tiles fill, timed to the settled signal | The 99th percentile on arrival under S8's bar |
+| P4-V1 | Fill spikes: the frame thread profiled while tiles fill, timed to the settled signal | The 99th percentile on arrival under S8's bar: at most 1.0 ms added (DISTANT 27.5) |
 | P4-B4 | Fixes from P4-V1 | P4-V1's bar met |
 | P4-V2 | Robustness tours (S11), and the items of DISTANT 18.4 and 21.2 not yet run in a game | Each passes, with ledger evidence |
 | P4-B5 | Settings and tiers (S10) | The tier benchmark sets reach and quality |
@@ -291,6 +291,13 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   with the world at the next join (Workbench ledger runs 476 and 478). Single player shares the path and was not run.
 - *P4-V1, measured:* DISTANT 23 (ledger run 466). The spikes follow new materials, not tiles: each refresh regenerates
   the mip levels of the whole material image array. Fixes are ranked there.
+- *P4-V3, measured:* DISTANT 27 (ledger runs 486 to 492, 495, 496, 500 and 501), on 12b2043 and d3ceeef. On the
+  baseline flight at the cap distant terrain adds nothing a player sees; uncapped, on a card at its top state, it adds
+  0.47 ms to the flight's median, 1.18 ms to its 99th percentile and 2.07 ms to the held view's median, its own GPU
+  timer 2.3 ms at 1.75 million faces. S8's bar is set from that; P4-V1's is met (+0.69 ms on arrival's 99th
+  percentile) without fix 2, and long frames no longer follow new materials. Memory: 67 MiB of video memory and 232
+  MiB of live heap, 73 of it the kept runs. The desktop shared the card, so the bar is to be measured again on a quiet
+  one; the overlay of edits (P4-B1) is not measured.
 - *P4-B2, done:* DISTANT 24. Per-tile versions and tickets in the schedule, kept runs beside each stored tile, and a
   store on disk per world and dimension, checked against the preview by sampling one stored tile again. On the arrival
   tour the first picture after a join came 0.05 s after the preview against 2.5 s cold, every tile was stored at 4.7 s

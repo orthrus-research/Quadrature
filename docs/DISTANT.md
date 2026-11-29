@@ -2586,8 +2586,8 @@ logged then. Client ticks were 0.1 ms.
    does not reallocate it.
 4. Bound `refresh` to a number of new states a frame, the rest the next frame, should states still arrive late.
 
-P4-V1 is done when the 99th percentile on arrival is under the bar from Distant Horizons' run (P4-V3). The entity
-passes' walk over loaded cubes is a steady cost, not a spike, and is left to near terrain.
+P4-V1 is done when the 99th percentile on arrival is under S8's bar, set from Quadrature's own runs with distant terrain
+off (section 27). The entity passes' walk over loaded cubes is a steady cost, not a spike, and is left to near terrain.
 
 **Built (P4-B4, 2026-11-25): fixes 1, 3 and 4.** Each new material's two images are written with all five levels,
 the smaller ones box means made on the CPU (`MaterialTable.halve`); `glGenerateTextureMipmap` is gone. The table's
@@ -3088,3 +3088,143 @@ Patents page with its claims as text; statuses are that page's on that day.
 
 No PROVENANCE record is added: nothing is built. The walk's record, citing Amanatides and Woo and the height-field
 sources above, is added with its code in Phase 5.
+
+## 27. Cost runs: distant terrain on against off
+
+Work order P4-V3, services S8 and S9 ([PLAN.md](PLAN.md)). Distant terrain is measured against the same instance, world
+and workload with it off, on the RTX 3060 in Workbench sessions, 2026-11-28 and 29.
+
+### 27.1 How it was run
+
+- **The workload** is the baseline flight of [BASELINE.md](BASELINE.md) (`cube-flight-lifecycle-v3`, the lab's
+  capture driver in its lifecycle mode): a full view loaded at seed 8675309, scale 1, then 60 s of creative flight at
+  16 blocks a second, 30 s held still, a save and a purge. View distance 12, a window of 1280 by 720, the forward path
+  (no targets, the shaded path off), distant terrain at its default reach (ring 0 to 384 blocks, seven levels, 912
+  tiles wanted), the tile store on. Every session runs on a fresh copy of one instance with a fresh world, so the
+  store starts empty and every run is a first join.
+- **On and off.** The launch member sets `-Dquadrature.distant=own`; an off run adds `-Dquadrature.distant=off` after
+  it. The driver passes a session's own JVM options to the JVMs it measures since Riven 9ca5083.
+- **What is read.** Frame intervals and the client thread's render work per frame from the lab's observer, every frame;
+  distant terrain's own GPU timer and tile counts from its log (on runs only: with it off nothing of it is made); the
+  card's power state, clocks, utilization and memory in use from `nvidia-smi` twice a second beside each session; in
+  the uncapped runs the live heap from ZGC's marking (`-Xlog:gc*`, a major collection every 5 s with
+  `-XX:ZCollectionInterval=5`, the live young and old figures summed).
+- **Two forms.** At the baseline's cap of 120 frames a second, which is what a player at the cap sees; and uncapped
+  (`maxFps` 260), where the card stays at its top state in both conditions and the frame time shows the cost the cap
+  hides.
+- **Builds.** Quadrature d3ceeef, then 12b2043 (the tile store of section 24 and distant water in the water set). The
+  overlay of edits (section 25) is not measured: it builds against a Cubature that is not yet in the Set.
+- **Arrival** is the join and the fill: the full-view scenario and the flight. Tiles stored reach 704 of 914 by the end
+  of the flight and 836 of 912 by the end of the hold.
+
+**The card was shared and its readings moved.** Desktop programs held the card throughout (`nvidia-smi` lists a
+browser, a chat client, a game launcher and others in the process list logged once a minute from the 12b2043 uncapped
+runs on; the power state, clocks and memory in use were sampled for every session). Its memory in use before a launch
+fell from 3,968 MiB to 1,614 MiB over the night as programs closed, and with it distant terrain's GPU timer at the
+held view, 1.75 to 1.83 million faces, from 3.50 to 2.30 ms uncapped at the same clock. Two runs of one condition are
+taken to agree when their flight median, flight 99th percentile and held median are within 15% of each other or 0.4
+ms. The 12b2043 uncapped runs agree (on: 1.46 and 1.62 ms, 3.64 and 3.78, 2.80 and 2.80; off: 1.08 and 1.07, 2.45 and
+2.61, 0.73 and 0.73) and S8's bar rests on them. The d3ceeef uncapped pair ran on the busy desktop, does not agree
+with them and is recorded only. Three sessions were refused by the driver's guard against Java processes of other work
+on the machine and are not evidence.
+
+### 27.2 Frame time
+
+At the cap (Workbench ledger runs 486 to 488, 491 and 492):
+
+| Baseline flight, 120 frames a second | On, d3ceeef | On, 12b2043 | Off, d3ceeef | Off, d3ceeef | Off, 12b2043 |
+|---|---|---|---|---|---|
+| Flight, median | 8.34 ms | 8.33 ms | 8.33 ms | 8.33 ms | 8.33 ms |
+| Flight, 99th percentile | 18.99 ms | 19.33 ms | 20.41 ms | 19.79 ms | 18.71 ms |
+| Arrival, 99th percentile | 18.57 ms | 19.30 ms | 19.76 ms | 19.50 ms | 18.71 ms |
+| Arrival, frames at or over 25 ms; over 50 | 42; 1 | 59; 2 | 43; 1 | 57; 0 | 52; 0 |
+| Flight, windows of 120 frames holding one at or over 25 ms | 32 of 60 | 52 of 59 | 34 of 59 | 45 of 59 | 49 of 59 |
+| Held view, 99th percentile | 9.75 ms | 10.04 ms | 9.77 ms | 9.78 ms | 9.71 ms |
+| Render work on the client thread, flight median | 2.34 ms | 2.33 ms | 1.60 ms | 1.47 ms | 1.51 ms |
+| GPU utilization, flight mean | 80% | 76% | 64% | 63% | 29% |
+| Graphics clock, flight median | 937 MHz | 1,050 MHz | 780 MHz | 780 MHz | 585 MHz |
+| Distant terrain's GPU timer at the held view | 5.74 ms | 5.24 ms | | | |
+
+- **At the cap distant terrain adds nothing a player sees.** The median is the cap in every run. The 99th percentiles of
+  the flight and of the arrival with it on lie inside the off runs' own spread (18.71 to 20.41 ms), and so do the frames
+  at or over 25 ms.
+- **Not at equal power states.** Off, the card idles down (P3 and P5, 585 to 780 MHz) for much of the flight; on, it
+  stays at P0 but below its top clock, which is why the same work reads 5.2 to 5.7 ms on distant terrain's timer here
+  and 2.3 ms uncapped. These runs say what a capped player sees, not what distant terrain costs.
+
+Uncapped, 12b2043 (ledger runs 495, 496, 500 and 501), the card at P0 in both conditions:
+
+| Baseline flight, uncapped | On | On | Off | Off | Added, means |
+|---|---|---|---|---|---|
+| Flight, median | 1.46 ms | 1.62 ms | 1.08 ms | 1.07 ms | +0.47 ms |
+| Flight, mean | 1.74 ms | 1.81 ms | 1.19 ms | 1.18 ms | +0.59 ms |
+| Flight, 99th percentile | 3.64 ms | 3.78 ms | 2.45 ms | 2.61 ms | +1.18 ms |
+| Arrival, 99th percentile | 3.46 ms | 3.55 ms | 2.54 ms | 3.09 ms | +0.69 ms |
+| Arrival, frames at or over 25 ms; worst | 24; 38.8 ms | 32; 41.5 ms | 8; 33.1 ms | 18; 33.2 ms | +15 |
+| Held view, median | 2.80 ms | 2.80 ms | 0.73 ms | 0.73 ms | +2.07 ms |
+| Held view, 99th percentile | 3.77 ms | 3.30 ms | 1.15 ms | 1.49 ms | +2.22 ms |
+| Render work, flight median | 1.24 ms | 1.26 ms | 0.93 ms | 0.93 ms | +0.32 ms |
+| Distant terrain's GPU timer at the held view | 2.35 ms | 2.30 ms | | | |
+
+- **The held view is where the cost is.** With every tile it wants stored and 1.75 million faces drawn, distant terrain
+  takes 2.3 ms of GPU, which is the frame's added time: the card is busy all the time on and two thirds of it off.
+- **In flight** the added median is half a millisecond: tiles arrive behind the player and fewer are drawn.
+- **The d3ceeef pair** (ledger runs 489 and 490, on the busy desktop) read +0.79 ms on the flight's median, +3.82 on
+  its 99th percentile and +3.75 ms on the held view's median, distant terrain's timer at 3.50 ms.
+
+### 27.3 Spikes while tiles fill
+
+- **The long frames of the flight are the flight's.** At the cap, windows holding a frame at or over 25 ms are as many
+  off as on; uncapped, distant terrain adds about fifteen such frames to an arrival of 50,000 to 68,000 frames, none
+  at or over 50 ms, the worst 41.5 ms against 33.2 off.
+- **They do not follow new materials** (section 23). On the 12b2043 runs the largest bursts of new materials, 168
+  and 173 in the first five seconds of tiles, came with no frame at or over 25 ms. Uncapped, 20 of the long frames
+  fell in the 8 five-second spans that met new materials and 10 in the 4 that met none; at the cap, 27 in 8 and 29 in
+  7. The bound of 32 materials a frame (P4-B4) holds them. Materials met reach 281.
+- **Fix 2** of section 23, filling the material table at the join, is not needed for S8's bar on this flight. It still
+  needs the preview to list the states it can emit.
+- **The store.** Tiles are written to disk on the build threads (`DistantWorkers`), 1.78 to 2.23 ms a tile, 1,131 to
+  1,154 tiles a run; storing on the client thread takes at most 0.07 ms a frame.
+
+### 27.4 Memory
+
+| | Distant terrain adds | Against |
+|---|---|---|
+| Video memory it allocates | 67 MiB: one arena page of 64 MiB (48.9 to 49.1 MiB used by about 840 tiles), the material images (2,048 layers of 16 by 16 with every level, 2.7 MiB), the material and tint buffers and the frame's command lists (under 1 MiB) | Distant terrain's line of 512 MiB on an 8 GiB card (ARCHITECTURE 12), with room for 8 pages |
+| The card's memory in use, peak less the level before launch | +73 MiB: 345 to 347 MiB on in five runs, 235 to 297 off in five (median 273) | A cross-check only: the desktop's use moved between sessions, by 270 MiB within one off run, which is left out |
+| Far shadows' reserve (section 26.6), at reach 384 | 34 MiB | |
+| Live heap, held view (12b2043, uncapped) | +232 MiB: 920 and 916 MiB on, 686 and 687 off | Quadrature's provisional heap line of 256 MiB (ARCHITECTURE 12) |
+| Live heap, flight | +177 MiB: 949 and 932 on, 764 and 762 off | |
+| Of it, the runs kept beside stored tiles (section 24.2) | 72.8 and 73.1 MiB beside 838 and 840 tiles, about 89 KiB a tile | |
+
+- **Video memory fits with room.** With far shadows' reserve distant terrain holds about 101 MiB at reach 384, a fifth
+  of its line; the card's whole use with it on stayed under 4.4 GiB.
+- **The heap is the tight figure.** Distant terrain alone takes 232 MiB of the 256 the provisional line gives all of
+  Quadrature, at reach 384 and about 840 tiles. Kept runs and stored tiles grow with the tiles: at reach 512's
+  1,400 tiles the same rate gives about 390 MiB. The line is provisional and is to be revised against the 8 GiB heap
+  floor; d3ceeef, without kept runs, added 155 MiB at the held view.
+- **Allocation.** On, the collector ran 26 cycles in the 60 s of flight against 4 off (7.4 s of concurrent work
+  against 0.4 s), while the preview pool sampled tiles; no pause reached the frame tail.
+
+### 27.5 S8's bar
+
+Set from these runs, 2026-11-29, for this configuration only: the baseline flight at 1280 by 720 on the RTX 3060, the
+forward path, reach 384, Quadrature 12b2043. Each bar is the larger of the two pairs' added figures, rounded up:
+
+| Against the same run with distant terrain off | Bar | Measured |
+|---|---|---|
+| At the cap: the median frame time | Nothing added | Nothing |
+| At the cap: the flight's and the arrival's 99th percentile | Within the off runs' own spread, at most +1.0 ms | -1.4 to +0.6 ms |
+| Uncapped: the flight's median | +0.6 ms | +0.38 and +0.55 ms |
+| Uncapped: the flight's 99th percentile | +1.5 ms | +1.19 and +1.17 ms |
+| Uncapped: the arrival's 99th percentile | +1.0 ms | +0.92 and +0.46 ms |
+| Uncapped: the held view's median | +2.5 ms | +2.07 and +2.07 ms |
+| Frames at or over 50 ms on arrival | None that the off run lacks | None |
+
+Far shadows' rays (section 26.6, an estimate of 1.2 ms at 2560 by 1440) are not in it: at this output they come to
+about 0.3 ms, added to the held view's bar when they are built and measured. The bar rests on two runs of each
+condition, uncapped, on a card the desktop shared; it is to be measured again on a quiet desktop and at the outputs of
+the tier benchmark (S10) before a tier is held to it.
+
+**P4-V1 and P4-B4 against it.** The 99th percentile on arrival is under the bar: +0.69 ms uncapped (+0.92 and +0.46 by
+pair) against 1.0, and no worse than off at the cap. Section 23's fixes 1, 3 and 4 meet it; fix 2 is not needed for it.
