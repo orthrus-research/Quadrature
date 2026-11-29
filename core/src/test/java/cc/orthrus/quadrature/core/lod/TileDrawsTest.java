@@ -224,7 +224,7 @@ class TileDrawsTest {
         long key = TileKey.of(3, -5, 9);
         built.set(key, 42, mesh, 1000, 2000);
         assertEquals(key, built.key());
-        assertEquals(42, built.generation());
+        assertEquals(42, built.ticket());
         assertEquals(mesh.faces(), built.faces());
         assertEquals(mesh.bytes() + 4096, built.bytes());
         ByteBuffer data = built.data();

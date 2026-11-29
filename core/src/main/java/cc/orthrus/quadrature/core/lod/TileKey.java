@@ -52,6 +52,11 @@ public final class TileKey {
         return z(key) * side(level(key));
     }
 
+    /** The tile of a level that holds block column (blockX, blockZ). */
+    public static long containing(int level, long blockX, long blockZ) {
+        return of(level, Math.toIntExact(Math.floorDiv(blockX, side(level))), Math.toIntExact(Math.floorDiv(blockZ, side(level))));
+    }
+
     /** The tile of the next level that this one lies under. */
     public static long parent(long key) {
         return of(level(key) + 1, x(key) >> 1, z(key) >> 1);

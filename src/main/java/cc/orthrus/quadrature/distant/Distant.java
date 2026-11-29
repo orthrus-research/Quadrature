@@ -11,10 +11,12 @@ import cc.orthrus.quadrature.core.lod.FarEdge;
 import cc.orthrus.quadrature.core.lod.NearCover;
 import cc.orthrus.quadrature.core.lod.Travel;
 import cc.orthrus.quadrature.core.lod.Rings;
+import cc.orthrus.quadrature.core.lod.RunTile;
 import cc.orthrus.quadrature.core.lod.TileCulling;
 import cc.orthrus.quadrature.core.lod.TileDraws;
 import cc.orthrus.quadrature.core.lod.TileKey;
 import cc.orthrus.quadrature.core.lod.TileMesh;
+import cc.orthrus.quadrature.core.lod.TileRuns;
 import cc.orthrus.quadrature.core.lod.TileSchedule;
 import cc.orthrus.quadrature.core.terrain.CoverageMap;
 import cc.orthrus.quadrature.core.view.View;
@@ -27,10 +29,10 @@ import io.github.opencubicchunks.cubicchunks.api.client.ICubeSource;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
 import io.github.opencubicchunks.cubicchunks.core.CubicChunksConfig;
 
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
@@ -83,7 +85,14 @@ final class Distant {
         long placedFrame;
         final int[] groupOffset = new int[TileMesh.GROUPS];
         final int[] groupCount = new int[TileMesh.GROUPS];
+        /** Its runs, buried strata joined: for meshing it again without sampling, and for the store. */
+        TileRuns runs;
+        /** Whether its runs were read from the tile store. */
+        boolean fromStore;
     }
+
+    /** Where the check of the tile store against the preview stands in this world. */
+    private static final int STORE_UNCHECKED = 0, STORE_CHECKING = 1, STORE_AGREES = 2, STORE_DIFFERS = 3;
 
     private final ICubeSource source;
     private final Rings rings = new Rings(REACH, LEVELS);
@@ -94,7 +103,8 @@ final class Distant {
     private final TileDraws draws = new TileDraws();
     private final View view = new View();
     private final Long2ObjectOpenHashMap<Resident> residents = new Long2ObjectOpenHashMap<>();
-    private final LongOpenHashSet inFlight = new LongOpenHashSet();
+    /** Tiles handed to the workers, by the ticket of their build. */
+    private final Long2LongOpenHashMap inFlight = new Long2LongOpenHashMap();
     private final float[] modelView = new float[16];
     private final float[] projection = new float[16];
     private final float[] nearBox = new float[6];
@@ -164,6 +174,21 @@ final class Distant {
     private final float[] bandWidths = new float[8];
     private final int[] levelCount = new int[2];
     private DistantWorkers workers;
+    /** Tiles of the present world kept on disk, or null. */
+    private DistantStore store;
+    /** The stored tile being sampled again to check the store against the preview, or -1. */
+    private long checkKey = -1;
+    private int storeCheck = STORE_UNCHECKED;
+    /** Tiles read from the store and sampled in this world, and the time spent reading those read. */
+    private long tilesFromStore;
+    private long storeReadNanos;
+    private long tilesSampled;
+    // Arrival, for the log: when the world and its preview were found, and whether the first
+    // picture and the whole selection have been told since.
+    private long worldNanos;
+    private long previewNanos;
+    private boolean firstPictureTold;
+    private boolean wholeTold;
     private ICubicTerrainPreview preview;
     private long worldIdentity = -1;
     private int floorY;
@@ -297,11 +322,13 @@ final class Distant {
             if (key == -1) {
                 break;
             }
-            inFlight.add(key);
-            workers.submit(preview, key, schedule.generation());
+            long ticket = schedule.ticket(key);
+            inFlight.put(key, ticket);
+            workers.submit(preview, new DistantWorkers.Build(key, ticket, schedule.version(key), key == checkKey, store));
         }
         materials.refresh();
         list();
+        arrival();
         passFading = DistantSettings.CROSSFADE && DistantSettings.DEBUG != DistantSettings.DEBUG_BOX;
         if (draws.commandCount() > 0) {
             if (passFading) {
@@ -449,8 +476,12 @@ final class Distant {
             return preview != null;
         }
         forget();
+        if (identity != worldIdentity) {
+            worldNanos = System.nanoTime();
+        }
         worldIdentity = identity;
         preview = now;
+        previewNanos = System.nanoTime();
         if (now == null) {
             return false;
         }
@@ -475,13 +506,14 @@ final class Distant {
                     + "{} threads of distant terrain's own (-Dquadrature.distant.threads).", workers.threads());
             }
         }
-        Quadrature.LOGGER.info("Distant terrain: sampling the terrain preview of world {}, levels {} to {}.",
-            identity, floor, ceiling);
+        store = DistantStore.open(Minecraft.getMinecraft().world, floor, ceiling, materials);
+        Quadrature.LOGGER.info("Distant terrain: sampling the terrain preview of world {}, levels {} to {}, {} ms after "
+            + "the world's first frame.", identity, floor, ceiling, (previewNanos - worldNanos) / 1_000_000);
         return true;
     }
 
     private void forget() {
-        for (LongIterator it = inFlight.iterator(); it.hasNext();) {
+        for (LongIterator it = inFlight.keySet().iterator(); it.hasNext();) {
             if (workers != null) {
                 workers.abandon(it.nextLong());
             } else {
@@ -489,6 +521,14 @@ final class Distant {
             }
         }
         inFlight.clear();
+        store = null;
+        checkKey = -1;
+        storeCheck = STORE_UNCHECKED;
+        tilesFromStore = 0;
+        storeReadNanos = 0;
+        tilesSampled = 0;
+        firstPictureTold = false;
+        wholeTold = false;
         travel.forget();
         registerWriter(false);
         joinPasses = 0;
@@ -600,12 +640,17 @@ final class Distant {
     /** Tasks that ended without a tile: abandoned, withdrawn or failed. */
     private void takeEnded() {
         for (DistantWorkers.Ended end = workers.takeEnded(); end != null; end = workers.takeEnded()) {
-            if (end.generation == schedule.generation()) {
+            if (inFlight.get(end.key) == end.ticket) {
                 inFlight.remove(end.key);
             }
-            workers.settled(end.key);
+            workers.settled(end.key, end.ticket);
+            if (end.key == checkKey && schedule.ticket(end.key) == end.ticket) {
+                // The check's tile did not come: another is checked.
+                checkKey = -1;
+                storeCheck = STORE_UNCHECKED;
+            }
             // An abandoned tile that is wanted again by now goes back in the queue; a failed one does not.
-            schedule.failed(end.key, end.generation, end.withdrawn);
+            schedule.failed(end.key, end.ticket, end.withdrawn);
             if (end.withdrawn) {
                 tilesAbandoned++;
             } else {
@@ -624,18 +669,34 @@ final class Distant {
                 break;
             }
             long key = tile.key();
-            if (tile.generation() == schedule.generation()) {
+            long ticket = tile.ticket();
+            if (inFlight.get(key) == ticket) {
                 inFlight.remove(key);
             }
-            workers.settled(key);
+            workers.settled(key, ticket);
             tilesBuilt++;
-            sampleNanos += tile.sampleNanos();
+            if (tile.fromStore()) {
+                tilesFromStore++;
+                storeReadNanos += tile.sampleNanos();
+            } else {
+                tilesSampled++;
+                sampleNanos += tile.sampleNanos();
+            }
             meshNanos += tile.meshNanos();
-            if (schedule.built(key, tile.generation())) {
+            if (schedule.built(key, ticket)) {
+                Resident old = residents.get(key);
+                if (key == checkKey && !tile.fromStore()) {
+                    checkKey = -1;
+                    if (!checkStore(key, old, tile)) {
+                        workers.recycle(tile);
+                        break;
+                    }
+                }
                 long block = arena.place(tile);
                 if (block < 0) {
                     // The arena is full: the tile is left out until it leaves the rings and returns.
-                    schedule.failed(key, tile.generation(), false);
+                    // One stored already stays as it was.
+                    schedule.failed(key, ticket, false);
                     tilesRefused++;
                 } else {
                     Resident resident = new Resident();
@@ -647,15 +708,29 @@ final class Distant {
                     resident.faces = tile.faces();
                     resident.minimumY = tile.minimumY();
                     resident.maximumY = tile.maximumY();
-                    resident.placedFrame = frame;
-                    lastPlacedFrame = frame;
+                    resident.runs = tile.runs();
+                    resident.fromStore = tile.fromStore();
                     for (int group = 0; group < TileMesh.GROUPS; group++) {
                         resident.groupOffset[group] = tile.groupOffset(group);
                         resident.groupCount[group] = tile.groupCount(group);
                     }
+                    if (old != null) {
+                        // Built again: the new mesh takes the old one's place, which has faded in already.
+                        resident.placedFrame = old.placedFrame;
+                        arena.free(old.block, old.bytes, frame);
+                    } else {
+                        resident.placedFrame = frame;
+                        lastPlacedFrame = frame;
+                    }
                     residents.put(key, resident);
                     schedule.placed(key);
                     tilesPlaced++;
+                    if (tile.fromStore() && storeCheck == STORE_UNCHECKED && TileKey.level(key) == 0
+                        && schedule.rebuild(key)) {
+                        // The first finest tile read from disk is sampled again, to check the store.
+                        checkKey = key;
+                        storeCheck = STORE_CHECKING;
+                    }
                 }
             } else {
                 tilesAbandoned++;
@@ -665,6 +740,38 @@ final class Distant {
         }
         placeNanos += spent;
         mostPlaceNanos = Math.max(mostPlaceNanos, spent);
+    }
+
+    /**
+     * Compares a tile sampled again with the copy the store gave. Where they differ the store does
+     * not hold this preview's tiles: every file of the world is made stale, and every tile is let go
+     * and built again from the preview.
+     *
+     * @return whether the tile may be stored; false once everything was let go
+     */
+    private boolean checkStore(long key, Resident stored, BuiltTile fresh) {
+        if (stored == null || stored.runs == null || fresh.runs() == null) {
+            storeCheck = STORE_UNCHECKED;
+            return true;
+        }
+        int differing = stored.runs.columnsDiffering(fresh.runs());
+        if (differing == 0) {
+            storeCheck = STORE_AGREES;
+            Quadrature.LOGGER.info("Distant terrain: the tile store agrees with the preview: tile level 0 at {}, {} "
+                + "sampled again holds the runs read from disk.", TileKey.x(key), TileKey.z(key));
+            return true;
+        }
+        Quadrature.LOGGER.warn("Distant terrain: the tile store does not hold this preview's tiles: tile level 0 at {}, "
+            + "{} sampled again differs from its copy on disk in {} of {} columns. Every file of {} is stale; every tile "
+            + "is built again from the preview.", TileKey.x(key), TileKey.z(key), differing, RunTile.COLUMNS,
+            store.label());
+        DistantStore distrusted = store;
+        workers.submit(distrusted.distrust());
+        forget();
+        store = distrusted;
+        storeCheck = STORE_DIFFERS;
+        release();
+        return false;
     }
 
     /** Selects the rings again once the camera has moved far enough, and abandons what left them. */
@@ -688,11 +795,15 @@ final class Distant {
             drawnTo = rings.drawnTo();
         }
         schedule.want(rings);
-        for (LongIterator it = inFlight.iterator(); it.hasNext();) {
+        for (LongIterator it = inFlight.keySet().iterator(); it.hasNext();) {
             long key = it.nextLong();
             if (!schedule.wanted(key)) {
                 workers.abandon(key);
             }
+        }
+        if (checkKey != -1 && !schedule.wanted(checkKey)) {
+            checkKey = -1;
+            storeCheck = STORE_UNCHECKED;
         }
     }
 
@@ -724,6 +835,38 @@ final class Distant {
             }
         }
         released.clear();
+    }
+
+    /**
+     * Tells the log, once a world, when its first distant picture was drawn and when every tile the
+     * selection wants was stored, from the world's attaching and from its preview's arrival, and how
+     * many of those tiles came from disk.
+     */
+    private void arrival() {
+        long now = System.nanoTime();
+        if (!firstPictureTold && lastTilesDrawn > 0) {
+            firstPictureTold = true;
+            Quadrature.LOGGER.info("Distant terrain: arrival: the first picture, {} tiles drawn, {} ms after the world's "
+                    + "first frame and {} ms after its preview was found; {} tiles read from disk, {} sampled so far.",
+                lastTilesDrawn, (now - worldNanos) / 1_000_000, (now - previewNanos) / 1_000_000, tilesFromStore,
+                tilesSampled);
+        }
+        if (!wholeTold) {
+            int wanted = 0;
+            int stored = 0;
+            for (int level = 0; level < LEVELS; level++) {
+                schedule.count(level, levelCount);
+                wanted += levelCount[0];
+                stored += levelCount[1];
+            }
+            if (wanted > 0 && wanted == stored) {
+                wholeTold = true;
+                Quadrature.LOGGER.info("Distant terrain: arrival: all {} tiles the selection wants are stored, {} ms after "
+                        + "the world's first frame and {} ms after its preview was found; {} tiles read from disk, {} "
+                        + "sampled.", wanted, (now - worldNanos) / 1_000_000, (now - previewNanos) / 1_000_000,
+                    tilesFromStore, tilesSampled);
+            }
+        }
     }
 
     /** Writes the frame's records and commands: the stored tiles the view can see, less what is near. */
@@ -1037,10 +1180,29 @@ final class Distant {
         }
         line.append(String.format("%n  %s: %d threads, %d at once", workers.governed() ? "Cubature's preview pool"
             : "own threads", workers.threads(), workers.running()));
-        line.append(String.format("%n  built %d (sample %.1f ms, mesh %.2f ms a tile), stored %d, abandoned %d, "
-                + "failed %d, refused for room %d, let go %d; storing %.3f ms a frame at most", tilesBuilt,
-            tilesBuilt == 0 ? 0.0 : sampleNanos / 1e6 / tilesBuilt, tilesBuilt == 0 ? 0.0 : meshNanos / 1e6 / tilesBuilt,
-            tilesPlaced, tilesAbandoned, tilesFailed, tilesRefused, tilesEvicted, mostPlaceNanos / 1e6));
+        line.append(String.format("%n  built %d (sampled %d, %.1f ms a tile; read from disk %d, %.2f ms a tile; mesh "
+                + "%.2f ms a tile), stored %d, abandoned %d, failed %d, refused for room %d, let go %d; storing %.3f ms a "
+                + "frame at most", tilesBuilt, tilesSampled, tilesSampled == 0 ? 0.0 : sampleNanos / 1e6 / tilesSampled,
+            tilesFromStore, tilesFromStore == 0 ? 0.0 : storeReadNanos / 1e6 / tilesFromStore,
+            tilesBuilt == 0 ? 0.0 : meshNanos / 1e6 / tilesBuilt, tilesPlaced, tilesAbandoned, tilesFailed, tilesRefused,
+            tilesEvicted, mostPlaceNanos / 1e6));
+        long keptBytes = 0;
+        for (Resident resident : residents.values()) {
+            keptBytes += resident.runs == null ? 0 : resident.runs.bytes();
+        }
+        line.append(String.format("%n  kept runs: %.1f MiB beside %d stored tiles", keptBytes / 1048576.0, residents.size()));
+        if (store == null) {
+            line.append(String.format("%n  tile store: off"));
+        } else {
+            line.append(String.format("%n  tile store: %s; read %d, absent %d, stale %d, dropped as unreadable %d; written "
+                    + "%d (%.1f MiB, %.2f ms a tile), failed %d; %.1f MiB of %d on disk, %d evicted; check against the "
+                    + "preview: %s", store.label(), store.hits.get(), store.misses.get(), store.stale.get(),
+                store.dropped.get(), store.written.get(), store.writtenBytes.get() / 1048576.0,
+                store.written.get() == 0 ? 0.0 : store.writeNanos.get() / 1e6 / store.written.get(),
+                store.writeFailures.get(), store.bytes() / 1048576.0, DistantStore.BUDGET_BYTES >> 20, store.evicted(),
+                storeCheck == STORE_AGREES ? "agrees" : storeCheck == STORE_DIFFERS ? "differed, files made stale"
+                    : storeCheck == STORE_CHECKING ? "a tile is being sampled again" : "not made"));
+        }
         line.append(String.format("%n  arena: %d pages, %.1f MiB used of %.0f, %.1f MiB waiting on a fence; "
                 + "materials %d", arena.pages(), arena.usedBytes() / 1048576.0, arena.capacityBytes() / 1048576.0,
             arena.pendingBytes() / 1048576.0, materials.size()));
