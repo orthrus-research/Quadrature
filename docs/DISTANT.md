@@ -3259,7 +3259,7 @@ on a headland. Results are Workbench's ledger runs named below.
 | The hand | creative mode, a pickaxe held, the whole screen 12 s after the view's jump, on and off | no pixel of the hand or the hotbar changed |
 | Motion | the flight, a frame every 4 ticks | no pit, hole or wall in any frame; the view at the flight's end repeats across runs |
 | A short view distance | 4 chunks, the sea, the land and the flight | as for motion, with near terrain's box 64 blocks across |
-| The shaded path's water after the targets | the robust tour with the targets written (`quadrature.gbuffer`, `quadrature.distant.shaded=on`) and images of them | the player's picture unchanged against the run without targets; the targets under distant water hold the bed's albedo and depth, not water's |
+| The shaded path's water after the targets | the robust tour with the targets written (`quadrature.gbuffer`, `quadrature.distant.shaded=on`) and images of them | the player's picture as the run without targets' (water within a few levels); the targets under distant water hold the bed's albedo and depth, not water's |
 
 ### 28.2 Leaving, rejoining and a change of dimension
 
@@ -3379,9 +3379,11 @@ targets (21.2, 21.5).
 - **The targets under distant water hold the bed.** Over the sea view's 409,600 pixels of water below the horizon
   the albedo target reads gray, 118, 115, 113 at the mean, and none is bluish; the normal target shows the bed's
   shelf edges under the flat surface; depth follows the bed.
-- **The player's picture is the forward one.** The land, the chasm and the hand are identical on every pixel; the
-  sea view's water differs by at most 6 levels over 330,534 pixels; the cave by 979 pixels and the view at the
-  flight's end by 10,469.
+- **The player's picture is the forward one but at the join.** The land, the chasm and the hand are identical on
+  every pixel, and the sea view's water differs by at most 6 levels over 330,534 pixels. The view at the flight's end
+  differs by 10,469 pixels in a band along near terrain's far edge, where the coverage map's outer columns hand
+  ground over, and the cave by 979 single pixels. Whether that band is a run's variance at the join was not shown:
+  the shaded path ran once on this build.
 - **A dark strip on the way.** With the coverage map read under a band's floor (28.4), the floor was first compared
   in world heights with fragment heights measured from the view's origin, and over the sea near terrain held distant
   water in its outer ring where near water was not meshed: a dark strip of 4,710 pixels along one edge of the box,
