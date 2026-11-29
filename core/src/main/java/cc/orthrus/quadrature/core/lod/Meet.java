@@ -225,6 +225,22 @@ public final class Meet {
             }
             askAlong(beside, d ^ 1);
         }
+        // And of the tiles under it, beside which it drew.
+        askUnder(key);
+    }
+
+    /** Asks again of every tile that meets under {@code key}. */
+    private void askUnder(long key) {
+        if (TileKey.level(key) == 0 || under.getOrDefault(key, 0) <= 0) {
+            return;
+        }
+        for (int quarter = 0; quarter < 4; quarter++) {
+            long child = TileKey.child(key, quarter);
+            if (met.contains(child)) {
+                ask(child);
+            }
+            askUnder(child);
+        }
     }
 
     /** Asks again of the tiles under {@code key} that lie along its side {@code side}. */
@@ -260,29 +276,44 @@ public final class Meet {
      * are north, south, west, east, as {@link #DX} and {@link #DZ} step.
      */
     private boolean beside(long key, int direction) {
+        if (finerAlong(key, direction)) {
+            // Finer tiles that meet draw all of this side; this tile, a band's or a stand-in, does not.
+            return true;
+        }
         int level = TileKey.level(key);
         long next = TileKey.of(level, TileKey.x(key) + DX[direction], TileKey.z(key) + DZ[direction]);
         if (level + 1 < levels && met.contains(TileKey.parent(next))) {
             return true;
         }
-        return along(next, direction ^ 1, level - 1, level + 1);
+        return along(next, direction ^ 1, level - 1, level + 1, false);
     }
 
     /**
      * Whether the strip of a tile's ground along its side {@code side} is drawn by tiles that meet
-     * no coarser than {@code limit}, or by kept tiles from {@code floor} to {@code limit}, or by
-     * none, given that no tile from its level up to {@code limit} over it meets.
+     * no coarser than {@code limit}, and no finer than {@code floor} where they are shown already
+     * and so stay, or by kept tiles from {@code floor} to {@code limit}, or by none, given that no
+     * tile from its level up to {@code limit} over it meets but where {@code covered} says one
+     * between does.
      */
-    private boolean along(long key, int side, int floor, int limit) {
-        if (met.contains(key) || tiles.lost(key)) {
+    private boolean along(long key, int side, int floor, int limit, boolean covered) {
+        if (tiles.lost(key)) {
             return true;
         }
+        boolean meets = met.contains(key);
+        if (meets && TileKey.level(key) < floor && tiles.shown(key)) {
+            // A finer tile shown already stays: this one would stand beside it two levels coarser.
+            return false;
+        }
+        covered |= meets;
         if (TileKey.level(key) > 0 && under.getOrDefault(key, 0) > 0) {
             for (int quarter = 0; quarter < 4; quarter++) {
-                if (onSide(quarter, side) && !along(TileKey.child(key, quarter), side, floor, limit)) {
+                if (onSide(quarter, side) && !along(TileKey.child(key, quarter), side, floor, limit, covered)) {
                     return false;
                 }
             }
+            return true;
+        }
+        if (covered) {
             return true;
         }
         // Nothing that meets lies here or under it: a coarser tile that meets draws it, or else the
@@ -301,6 +332,23 @@ public final class Meet {
             return kept >= floor && kept <= limit;
         }
         return keptAlong(key, side, floor);
+    }
+
+    /** Whether tiles under this one that meet draw all of its strip along its side {@code side}. */
+    private boolean finerAlong(long key, int side) {
+        if (TileKey.level(key) == 0 || under.getOrDefault(key, 0) <= 0) {
+            return false;
+        }
+        for (int quarter = 0; quarter < 4; quarter++) {
+            if (!onSide(quarter, side)) {
+                continue;
+            }
+            long child = TileKey.child(key, quarter);
+            if (!met.contains(child) && !finerAlong(child, side)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether the kept tiles under a tile along its side, where nothing meets, are no finer than {@code floor}. */
