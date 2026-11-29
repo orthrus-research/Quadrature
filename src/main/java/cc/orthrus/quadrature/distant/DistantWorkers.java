@@ -233,7 +233,7 @@ final class DistantWorkers {
             own.tile.finish();
             long sampled = System.nanoTime();
             own.tile.collapseBuried();
-            own.mesher.mesh(own.tile, own.mesh);
+            own.mesher.topOcclusion(level < DistantSettings.OCCLUDED_TOPS).mesh(own.tile, own.mesh);
             BuiltTile result = spare.poll();
             if (result == null) {
                 result = new BuiltTile();

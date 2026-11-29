@@ -192,6 +192,14 @@ final class Distant {
     /** The faces each timer's frame drew, and their sum over the samples read, so a report's mean faces is that of the frames timed. */
     private final long[] timerFaces = new long[TIMERS];
     private long gpuFaces;
+    /** Whether each timer's frame drew images, and under {@code detail=alternate} the GPU time of each kind of frame. */
+    private final boolean[] timerImaged = new boolean[TIMERS];
+    private long imagedNanos;
+    private long imagedSamples;
+    private long imagedFaces;
+    private long flatNanos;
+    private long flatSamples;
+    private long flatFaces;
     private boolean timersMade;
 
     // Counters for the timing log.
@@ -344,6 +352,8 @@ final class Distant {
         readTimer(timer);
         GL33.glQueryCounter(timerStart[timer], GL33.GL_TIMESTAMP);
         timerFaces[timer] = draws.faces();
+        timerImaged[timer] = DistantSettings.imaged(frame);
+        program.images(timerImaged[timer]);
         // On the shaded path the water waits for the Mixin's place, after the stage, and draws
         // there without writing depth. Off it, one draw holds all three layers.
         program.water(DistantSettings.SHADED ? DistantProgram.WATER_LEFT : DistantProgram.WATER_WITH);
@@ -971,6 +981,15 @@ final class Distant {
                 gpuSamples++;
                 gpuFaces += timerFaces[timer];
                 mostGpuNanos = Math.max(mostGpuNanos, nanos);
+                if (timerImaged[timer]) {
+                    imagedNanos += nanos;
+                    imagedSamples++;
+                    imagedFaces += timerFaces[timer];
+                } else {
+                    flatNanos += nanos;
+                    flatSamples++;
+                    flatFaces += timerFaces[timer];
+                }
             }
         }
     }
@@ -995,6 +1014,14 @@ final class Distant {
             gpuSamples == 0 ? 0.0 : gpuNanos / 1e6 / gpuSamples, mostGpuNanos / 1e6, gpuSamples,
             gpuSamples == 0 ? 0 : gpuFaces / gpuSamples,
             cpuSamples == 0 ? 0.0 : cpuNanos / 1e6 / cpuSamples));
+        line.append(String.format("%n  tops with occlusion: %s; level 0's images: %s", DistantSettings.OCCLUDED_TOPS >= LEVELS
+                ? "every level" : DistantSettings.OCCLUDED_TOPS == 0 ? "none" : "levels 0 to " + (DistantSettings.OCCLUDED_TOPS - 1),
+            !DistantSettings.DETAIL ? "off" : !DistantSettings.DETAIL_ALTERNATE ? "on"
+                : String.format("alternate, GPU %.3f ms mean with them (%d samples, %d faces mean), %.3f ms without "
+                    + "(%d samples, %d faces mean)", imagedSamples == 0 ? 0.0 : imagedNanos / 1e6 / imagedSamples,
+                    imagedSamples, imagedSamples == 0 ? 0 : imagedFaces / imagedSamples,
+                    flatSamples == 0 ? 0.0 : flatNanos / 1e6 / flatSamples, flatSamples,
+                    flatSamples == 0 ? 0 : flatFaces / flatSamples)));
         line.append(String.format("%n  forward layers: drawn %s", forwardInWriter ? "in the writer's call, in front of the shading stage"
             : "at the place in front of entities"));
         if (WriterAudit.ENABLED) {
@@ -1047,6 +1074,12 @@ final class Distant {
         gpuNanos = 0;
         gpuSamples = 0;
         gpuFaces = 0;
+        imagedNanos = 0;
+        imagedSamples = 0;
+        imagedFaces = 0;
+        flatNanos = 0;
+        flatSamples = 0;
+        flatFaces = 0;
         mostGpuNanos = 0;
         cpuNanos = 0;
         cpuSamples = 0;
