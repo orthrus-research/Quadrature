@@ -449,10 +449,19 @@ final class Distant {
         if (now == preview && identity == worldIdentity) {
             return preview != null;
         }
+        int held = residents.size();
         forget();
         worldIdentity = identity;
         preview = now;
         if (now == null) {
+            if (identity != -1 && arena.pages() > 0) {
+                // A world with no preview to draw from, such as another dimension: nothing is stored until one
+                // arrives, so the pages go too.
+                int pages = arena.pages();
+                arena.dispose();
+                Quadrature.LOGGER.info("Distant terrain: world {} has no terrain preview: {} tiles let go, {} arena "
+                    + "pages deleted.", identity, held, pages);
+            }
             return false;
         }
         int floor = source.minCubeY() * 16;
