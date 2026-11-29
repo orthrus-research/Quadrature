@@ -206,6 +206,8 @@ final class Distant {
     private int exposedSides;
     /** At the last settling: shown tiles that stay though the ground beside them has grown coarser since. */
     private int stayedTiles;
+    /** Of the exposed sides, those of tiles no other tile could stand in for, shown whatever lies beside them. */
+    private int aloneSides;
     /** Since the last jump the travel capture saw: whether the first level 0 tile and every wanted one were shown, as told. */
     private int fineJump = -1;
     private boolean fineFirstTold;
@@ -1476,6 +1478,7 @@ final class Distant {
             }
         }
         exposedSides = meet.exposedSides(meetKeys, drawn, meetTiles);
+        aloneSides = meet.aloneSides();
     }
 
     /** Tells the log when the first level 0 tile was shown after a jump, and when every wanted one was. */
@@ -1676,9 +1679,9 @@ final class Distant {
                     : "coarsest level first")
             : String.format("%n  fill tiles: off"));
         line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back, %d shown that stay beside "
-                + "ground grown coarser; %d sides of drawn tiles beside ground two or more levels coarser; the viewer's "
-                + "place drawn by %s",
-            DistantSettings.MEET ? "on" : "off", heldBack, stayedTiles, exposedSides, viewerDrawn()));
+                + "ground grown coarser; %d sides of drawn tiles beside ground two or more levels coarser, or kept and two "
+                + "finer, %d of them of tiles nothing else stands in for; the viewer's place drawn by %s",
+            DistantSettings.MEET ? "on" : "off", heldBack, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
         line.append(DistantSettings.CROSSFADE
             ? String.format("%n  crossfade between levels: on, a band one coarser tile wide; tiles fade in over %d frames",
                 DistantSettings.ARRIVAL_FRAMES)

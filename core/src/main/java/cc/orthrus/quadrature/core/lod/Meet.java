@@ -74,6 +74,7 @@ public final class Meet {
     private final HashSet<Long> stayed = new HashSet<>();
     private Tiles tiles;
     private int heldBack;
+    private int aloneSides;
 
     /** @param levels how many levels there are; no tile at or above this level is asked about */
     public Meet(int levels) {
@@ -136,6 +137,8 @@ public final class Meet {
                 }
             }
         }
+        // A tile that failed while others still met may meet once they are taken out.
+        stayed.removeIf(key -> !met.contains(key) || meets(key));
         heldBack = count - met.size();
         this.tiles = null;
     }
@@ -187,15 +190,23 @@ public final class Meet {
     public int exposedSides(long[] keys, int count, Tiles tiles) {
         this.tiles = tiles;
         int sides = 0;
+        aloneSides = 0;
         for (int i = 0; i < count; i++) {
+            boolean alone = !backed(keys[i]) && !drawnUnder(keys[i]);
             for (int d = 0; d < 4; d++) {
                 if (!beside(keys[i], d)) {
                     sides++;
+                    aloneSides += alone ? 1 : 0;
                 }
             }
         }
         this.tiles = null;
         return sides;
+    }
+
+    /** Of the sides {@link #exposedSides} last counted, those of tiles nothing else could stand in for. */
+    public int aloneSides() {
+        return aloneSides;
     }
 
     private void ask(long key) {
