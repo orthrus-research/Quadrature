@@ -3928,3 +3928,20 @@ Making `mesh` distant terrain's default waits on:
 - the shaded path: the mesh technique's program into the targets is built and has not run in a game.
 
 Not measured: 3840 by 2160, pieces of 8 faces, facing against none interleaved, the mesh technique on the shaded path.
+## 32. Phase 4 as one system
+
+The integration run of the merged system, on Quadrature c03c8bc with Cubature dd1614e2 standing in, 2026-11-29. Its
+checks pass (Workbench job j_01M8M4BH5WPS30QCD82SMJ: build, mixins and shaders). The JAR it builds is byte for byte
+the JAR of de35a22 (SHA-256 573467df...), since every commit after de35a22 changes docs alone: the kept tour runs 542
+and 548 of section 28.3 are runs of this JAR.
+
+The run was stopped before any session captured a view. The first session, the forest tour on an instance of its own,
+held the GPU for about two minutes and was cancelled with the wait for the lease; nothing of it is evidence.
+
+| Check | State |
+|---|---|
+| The forest and water tours of 21.3 against main's earlier builds | Not run; both tours lint clean |
+| The overlay tour of 25.5 (the tower from 2 km, build to drawn) | Not run; measured on its own branch (25.5) and not touched since |
+| The kept tour of 28.3 after the far jump, normal look | Not run on this instance; runs 542 and 548 are of the same JAR |
+| A warm against a cold join (24.6) under the order `meet` | Not run; measured on its own branch (24.6) and not touched since |
+| S8 and S9 again on c03c8bc (27's method) | Not run; the figures of 27 stand, on 12b2043 |
