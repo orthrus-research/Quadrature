@@ -922,9 +922,14 @@ vertex shader with indirect multi-draw, and meshlets with task and mesh shaders,
 task shader does the per-cluster culling. Both sit behind the same stage contract.
 Compact faces with indirect multi-draw are built first: published throughput on Turing,
 the floor, puts the two within about 6% of each other, and this is the technique another
-vendor would need. **Default.** Meshlets are measured as a second technique where
-triangles get small, which is distant terrain (research R2, section 5.6). NVIDIA's
-guidance for meshlets is at most 64 vertices and 126 primitives. **Candidate.**
+vendor would need. **Default.** Meshlets are built as the second technique on distant
+terrain, behind `quadrature.distant.technique`: a task stage culls clusters of 32 face
+records by a box against the view's side planes and the eye, and a mesh stage expands the
+rest 16 faces a work group, 64 vertices and 32 triangles within NVIDIA's guidance of 64 and
+126, from the vertex stage's own text. On the RTX 3060 they draw the same faces into the same
+picture 5 to 24% faster than the vertex stage, for 3% more of distant terrain's arena and 2 to
+3% more build time (DISTANT 31). **Decided:** two techniques. Which is distant terrain's
+default waits on the floor card, the tier benchmark's line and the shaded path.
 
 Grouping a cube's faces by direction, so groups facing away from the camera are skipped
 without testing them, is a further candidate. Published results put the gain from
@@ -1610,7 +1615,7 @@ measured, that will separate them.
 | Terrain memory: an arena of pages written through the driver, never mapped, free blocks split and joined; draws by indirect multi-draw per layer and page | Built | Compaction, and pages given back; a single write that stalls; commands written on the GPU |
 | GPU-driven visibility in two phases | Default | Phase 2 measurements |
 | Compact faces with indirect multi-draw, first | Default | Phase 2 measurements |
-| Meshlets as a second technique | Candidate | The mesh shader measurement, on distant terrain |
+| Meshlets as a second technique | Decided: two techniques; meshlets built behind a switch on distant terrain, 5 to 24% faster on the RTX 3060 (DISTANT 31) | Distant terrain's default: the floor card, the tier benchmark's line, the shaded path |
 | Ringed distant terrain with shared mesher | Default | Memory per square kilometer |
 | Far-field representation | Candidate | The same |
 | Deferred shading with clustered lights | Default | Phase 5 prototype |

@@ -252,4 +252,40 @@ class TileDrawsTest {
         assertEquals(1000, built.sampleNanos());
         assertEquals(2000, built.meshNanos());
     }
+
+    @Test
+    void aGroupWithBoxesIsCutIntoTaskEntriesOfThirtyTwoClusters() {
+        TileDraws draws = new TileDraws();
+        draws.begin(2);
+        int tile = draws.record(0, 0, 0, 0, 0, 1f);
+        int other = draws.record(64, 0, 0, 1, 0, 1f);
+        draws.add(TileDraws.OPAQUE, 1, 1000, 1024 + 1024 + 5, tile, FaceRecord.SOUTH, 40_000);
+        draws.add(TileDraws.CUTOUT, 0, 7, 3, other, FaceRecord.UP, 900);
+        draws.add(TileDraws.OPAQUE, 1, 10, 0, other, FaceRecord.UP, 80);
+        draws.add(TileDraws.WATER, 0, 50, 4, other);
+        draws.finish();
+        assertEquals(4, draws.taskEntries());
+        assertEquals(3, draws.taskCount(TileDraws.OPAQUE, 1));
+        assertEquals(1, draws.taskCount(TileDraws.CUTOUT, 0));
+        assertEquals(0, draws.taskCount(TileDraws.WATER, 0));
+        ByteBuffer tasks = draws.tasks();
+        assertEquals(4 * TileDraws.TASK_BYTES, tasks.limit());
+        int at = draws.taskStart(TileDraws.OPAQUE, 1) * TileDraws.TASK_BYTES;
+        int[][] expected = {{1000, 1024, 40_000}, {2024, 1024, 40_064}, {3048, 5, 40_128}};
+        for (int[] entry : expected) {
+            assertEquals(tile | FaceRecord.SOUTH << 24, tasks.getInt(at));
+            assertEquals(entry[0], tasks.getInt(at + 4));
+            assertEquals(entry[1], tasks.getInt(at + 8));
+            assertEquals(entry[2], tasks.getInt(at + 12));
+            at += TileDraws.TASK_BYTES;
+        }
+        at = draws.taskStart(TileDraws.CUTOUT, 0) * TileDraws.TASK_BYTES;
+        assertEquals(other | FaceRecord.UP << 24, tasks.getInt(at));
+        assertEquals(7, tasks.getInt(at + 4));
+        assertEquals(3, tasks.getInt(at + 8));
+        assertEquals(900, tasks.getInt(at + 12));
+        // The vertex technique's commands are as without boxes.
+        assertEquals(3, draws.commandCount());
+        assertEquals(2053 + 3 + 4, draws.faces());
+    }
 }

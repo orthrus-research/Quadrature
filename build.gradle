@@ -131,7 +131,7 @@ tasks.register('dumpShaders', JavaExec) {
     def classes = sourceSets.main.output.classesDirs
     argumentProviders.add({ [out.get().path] + classes.files*.path } as CommandLineArgumentProvider)
     // Stages an earlier dump wrote go first; nothing else in the folder is touched.
-    doFirst { out.get().listFiles()?.findAll { it.name ==~ /.+\.(vert|frag|comp)/ }?.each { it.delete() } }
+    doFirst { out.get().listFiles()?.findAll { it.name ==~ /.+\.(vert|frag|comp|task|mesh)/ }?.each { it.delete() } }
 }
 tasks.register('validateShaders') {
     description = 'Compiles every GLSL stage the mod holds with glslang.'
@@ -146,7 +146,7 @@ tasks.register('validateShaders') {
             [process.waitFor(), text]
         }
         def failed = []
-        def stages = (out.get().listFiles() ?: []).findAll { it.name ==~ /.+\.(vert|frag|comp)/ }.sort { it.name }
+        def stages = (out.get().listFiles() ?: []).findAll { it.name ==~ /.+\.(vert|frag|comp|task|mesh)/ }.sort { it.name }
         stages.each { stage ->
             def (code, text) = compile([validator, stage.path])
             if (code != 0) { failed << "${stage.name}:\n${text}" }

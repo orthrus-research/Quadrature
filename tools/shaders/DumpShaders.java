@@ -15,8 +15,10 @@ import java.util.stream.Stream;
  * </pre>
  *
  * A stage is a static String field that begins with a version line, in a class whose constants hold one. A file is
- * named by the class and the field, with the stage's extension: {@code .comp} for a stage that declares its work
- * group, {@code .vert} for one that writes {@code gl_Position}, {@code .frag} for the rest. Exits 1 when a class that
+ * named by the class and the field, with the stage's extension: {@code .task} and {@code .mesh} for the task and mesh
+ * stages of mesh shaders (one that sets {@code gl_TaskCountNV}, one that writes {@code gl_MeshVerticesNV}),
+ * {@code .comp} for another stage that declares its work group, {@code .vert} for one that writes {@code gl_Position},
+ * {@code .frag} for the rest. Exits 1 when a class that
  * holds a version line cannot be initialized, or when no stage is found.
  */
 public final class DumpShaders {
@@ -61,7 +63,8 @@ public final class DumpShaders {
                     if (text == null || !text.startsWith(VERSION)) {
                         continue;
                     }
-                    String stage = text.contains("local_size_x") ? "comp" : text.contains("gl_Position") ? "vert" : "frag";
+                    String stage = text.contains("gl_TaskCountNV") ? "task" : text.contains("gl_MeshVerticesNV") ? "mesh"
+                        : text.contains("local_size_x") ? "comp" : text.contains("gl_Position") ? "vert" : "frag";
                     Path target = out.resolve(name + "." + field.getName() + "." + stage);
                     Files.writeString(target, text, StandardCharsets.UTF_8);
                     System.out.println(target.getFileName());

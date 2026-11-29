@@ -345,7 +345,8 @@ final class DistantWorkers {
             if (result == null) {
                 result = new BuiltTile();
             }
-            result.set(key, ticket, own.mesh, sampled - started, System.nanoTime() - sampled, runs, fromStore);
+            result.set(key, ticket, own.mesh, sampled - started, System.nanoTime() - sampled, runs, fromStore,
+                DistantSettings.CLUSTERS);
             result.overlay(holds);
             if (request == null || request.told.compareAndSet(false, true)) {
                 built.add(result);

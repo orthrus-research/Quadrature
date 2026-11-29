@@ -17,6 +17,12 @@ import java.util.Arrays;
  * three floats worked out in doubles; the width of a cell; the index, in 32-bit words of its page,
  * of its tints; its level; how much of it shows, 0 to 1; and four bytes unused.
  *
+ * <p>For the mesh technique (docs/DISTANT.md, section 31) a group added with its clusters' boxes
+ * ({@link ClusterBounds}) is also cut into task entries, one for each {@link #TASK_CLUSTERS} clusters: 16 bytes,
+ * the tile's record with the group's direction in its top byte, the entry's first face in the page, its faces, and
+ * the word of the page where its first cluster's box lies. A layer and page's entries lie together as its commands
+ * do, and the task stage finds its entry by its work group's number.
+ *
  * <p>Not safe for use from more than one thread. Allocates only when it grows.
  */
 public final class TileDraws {
@@ -28,6 +34,10 @@ public final class TileDraws {
     public static final int COMMAND_BYTES = 16;
     public static final int RECORD_BYTES = 32;
     public static final int VERTICES_A_FACE = 6;
+    /** Clusters of one task entry: one for each invocation of a task work group. */
+    public static final int TASK_CLUSTERS = 32;
+    /** Bytes of a task entry. */
+    public static final int TASK_BYTES = 16;
 
     private int pages;
     private int count;
@@ -35,6 +45,15 @@ public final class TileDraws {
     private int[] first = new int[256];
     private int[] vertices = new int[256];
     private int[] record = new int[256];
+    private int[] taskWord = new int[256];
+    private int[] taskRun = new int[256];
+    private int[] taskFirst = new int[256];
+    private int[] taskFaces = new int[256];
+    private int[] taskBounds = new int[256];
+    private int tasks;
+    private int[] taskStart = new int[1];
+    private int[] taskCount = new int[1];
+    private ByteBuffer taskBuffer = ByteBuffer.allocateDirect(256 * TASK_BYTES).order(ByteOrder.nativeOrder());
     private int[] runStart = new int[1];
     private int[] runCount = new int[1];
     private ByteBuffer commands = ByteBuffer.allocateDirect(256 * COMMAND_BYTES).order(ByteOrder.nativeOrder());
@@ -51,12 +70,15 @@ public final class TileDraws {
     public void begin(int pages) {
         this.pages = pages;
         count = 0;
+        tasks = 0;
         recordCount = 0;
         faces = 0;
         records.clear();
         if (runStart.length < LAYERS * pages) {
             runStart = new int[LAYERS * pages];
             runCount = new int[LAYERS * pages];
+            taskStart = new int[LAYERS * pages];
+            taskCount = new int[LAYERS * pages];
         }
     }
 
@@ -113,6 +135,37 @@ public final class TileDraws {
         this.faces += faces;
     }
 
+    /**
+     * Adds one group of a tile's faces, as {@link #add(int, int, int, int, int)} does, and its task entries for the
+     * mesh technique.
+     *
+     * @param direction  the direction all the group's faces look
+     * @param boundsWord where the group's first cluster's box lies in the page, in 32-bit words
+     */
+    public void add(int drawLayer, int page, int firstFace, int faces, int record, int direction, int boundsWord) {
+        add(drawLayer, page, firstFace, faces, record);
+        if (faces == 0) {
+            return;
+        }
+        int perTask = TASK_CLUSTERS * ClusterBounds.FACES;
+        for (int from = 0; from < faces; from += perTask) {
+            if (tasks == taskRun.length) {
+                int size = tasks * 2;
+                taskRun = Arrays.copyOf(taskRun, size);
+                taskWord = Arrays.copyOf(taskWord, size);
+                taskFirst = Arrays.copyOf(taskFirst, size);
+                taskFaces = Arrays.copyOf(taskFaces, size);
+                taskBounds = Arrays.copyOf(taskBounds, size);
+            }
+            taskRun[tasks] = drawLayer * pages + page;
+            taskWord[tasks] = record | direction << 24;
+            taskFirst[tasks] = firstFace + from;
+            taskFaces[tasks] = Math.min(perTask, faces - from);
+            taskBounds[tasks] = boundsWord + from / ClusterBounds.FACES * (ClusterBounds.BYTES / 4);
+            tasks++;
+        }
+    }
+
     /** Orders the commands by draw layer and page. Call once, after the last {@link #add}. */
     public void finish() {
         int runs = LAYERS * pages;
@@ -141,6 +194,50 @@ public final class TileDraws {
         }
         commands.limit(count * COMMAND_BYTES);
         records.flip();
+        Arrays.fill(taskCount, 0, runs, 0);
+        for (int i = 0; i < tasks; i++) {
+            taskCount[taskRun[i]]++;
+        }
+        at = 0;
+        for (int r = 0; r < runs; r++) {
+            taskStart[r] = at;
+            at += taskCount[r];
+            taskCount[r] = 0;
+        }
+        if (taskBuffer.capacity() < tasks * TASK_BYTES) {
+            taskBuffer = ByteBuffer.allocateDirect(Math.max(taskBuffer.capacity() * 2, tasks * TASK_BYTES))
+                .order(ByteOrder.nativeOrder());
+        }
+        taskBuffer.clear();
+        for (int i = 0; i < tasks; i++) {
+            int r = taskRun[i];
+            int offset = (taskStart[r] + taskCount[r]++) * TASK_BYTES;
+            taskBuffer.putInt(offset, taskWord[i]);
+            taskBuffer.putInt(offset + 4, taskFirst[i]);
+            taskBuffer.putInt(offset + 8, taskFaces[i]);
+            taskBuffer.putInt(offset + 12, taskBounds[i]);
+        }
+        taskBuffer.limit(tasks * TASK_BYTES);
+    }
+
+    /** The mesh technique's task entries, ready to hand to the driver. */
+    public ByteBuffer tasks() {
+        return taskBuffer;
+    }
+
+    /** Where a draw layer's task entries for a page start, in entries: the first work group's number. */
+    public int taskStart(int drawLayer, int page) {
+        return taskStart[drawLayer * pages + page];
+    }
+
+    /** How many task entries a draw layer has for a page: the work groups its draw launches. */
+    public int taskCount(int drawLayer, int page) {
+        return taskCount[drawLayer * pages + page];
+    }
+
+    /** Task entries in all. */
+    public int taskEntries() {
+        return tasks;
     }
 
     /** The commands, ready to hand to the driver. */

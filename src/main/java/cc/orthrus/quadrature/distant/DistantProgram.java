@@ -4,7 +4,11 @@ import cc.orthrus.quadrature.core.fade.FadePattern;
 import cc.orthrus.quadrature.core.material.KindEmission;
 import cc.orthrus.quadrature.core.lod.MaterialTable;
 import cc.orthrus.quadrature.core.lod.NearCover;
+import cc.orthrus.quadrature.core.lod.ClusterBounds;
 import cc.orthrus.quadrature.core.lod.TileDraws;
+import cc.orthrus.quadrature.core.platform.Capability;
+import cc.orthrus.quadrature.Quadrature;
+import cc.orthrus.quadrature.platform.PlatformGateHandler;
 import cc.orthrus.quadrature.frame.StateEnvelopeAccess;
 
 import org.lwjgl.opengl.GL11;
@@ -16,6 +20,7 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL40;
 import org.lwjgl.opengl.GL43;
 import org.lwjgl.opengl.GL45;
+import org.lwjgl.opengl.NVMeshShader;
 
 /**
  * The shader that draws distant tiles, and the draws. A face is not stored as vertices: its 64-bit
@@ -26,6 +31,14 @@ import org.lwjgl.opengl.GL45;
  * <p>Reading records from a storage buffer was chosen over integer vertex attributes with one
  * instance a face because it leaves the base instance free for the tile, needs no vertex layout, and
  * draws a page's layer with one indirect call whose commands are plain ranges of the page.
+ *
+ * <p>A second technique draws the opaque and leaf layers where mesh shaders are present and
+ * {@code quadrature.distant.technique} asks for it (docs/DISTANT.md, section 31): a task stage takes a
+ * task entry of up to 32 clusters of 32 faces, skips each cluster whose box lies outside the view, or
+ * every face of which turns its back on the eye, and sends the rest on in pieces of 16 faces (8 by a
+ * setting); a mesh stage builds each face's four corners from the same text as the vertex stage
+ * ({@link #FACE}) and joins them into the same two triangles, for the same fragment stage. Water, the
+ * debug views and the box view stay with the vertex technique.
  *
  * <p>The projection and model-view are the view's, read from the driver, so depth is whatever the
  * frame uses, reversed or not, and matches near terrain's exactly. Color is the material's flat
@@ -144,8 +157,81 @@ final class DistantProgram {
     /** Near terrain's material table, bound here for the shaded path. */
     private static final int SHADED_BINDING = 4;
 
-    private static final String VERTEX = String.join("\n",
-        "#version 460 compatibility",
+    /**
+     * What a face's vertices hand the fragment stage, each as its interpolation, type and name, written by the
+     * vertex stage and by the mesh stage alike from one text ({@link #FACE}):
+     *
+     * <ul>
+     * <li>{@code fromOrigin}, {@code fromEye}: where the vertex lies from the view's origin and from the eye;
+     * <li>what the surface is, apart from how it is lit: {@code faceAlbedo}, its flat color with the biome's tint;
+     * {@code faceTint}, the tint alone for its image; {@code faceTexel} and {@code faceLayer}, where its image lies;
+     * <li>{@code faceBelow}: how far below its top a side face's fragment lies, in blocks; 0 on a top or bottom face;
+     * <li>how it is lit: {@code faceLight}, sky light, the day, corner occlusion and the shade of its direction;
+     * {@code faceCover}, its material's cover;
+     * <li>{@code faceInto}: a hair's breadth into the block a side face belongs to, so that the face is counted to
+     * that block's chunk column and not to the one it looks at;
+     * <li>{@code faceLevel} and {@code faceShows}: the tile's level, and how much of it shows: 0 to 1 while it
+     * arrives, below 0 for a tile kept past its ring, which takes no part in any fade; {@code facePartners}, which
+     * of the tile's partners in a crossfade are stored: 1 its children, 2 the tile over it;
+     * <li>for the targets: {@code faceDirection}, which way the face looks; {@code faceState}, its state's number in
+     * near terrain's table; {@code faceSky}, its sky light as stored, 0 to 1; {@code faceOcclusion}, its corner
+     * occlusion as a factor.
+     * </ul>
+     */
+    private static final String[][] VARYINGS = {
+        {"", "vec3", "fromOrigin"},
+        {"", "vec3", "fromEye"},
+        {"", "vec3", "faceAlbedo"},
+        {"", "vec3", "faceTint"},
+        {"", "vec2", "faceTexel"},
+        {"flat", "float", "faceLayer"},
+        {"", "float", "faceBelow"},
+        {"", "float", "faceLight"},
+        {"", "float", "faceCover"},
+        {"flat", "vec2", "faceInto"},
+        {"flat", "int", "faceLevel"},
+        {"flat", "float", "faceShows"},
+        {"flat", "int", "facePartners"},
+        {"flat", "int", "faceDirection"},
+        {"flat", "uint", "faceState"},
+        {"flat", "float", "faceSky"},
+        {"", "float", "faceOcclusion"},
+    };
+
+    /** The varyings declared with a direction ({@code out} or {@code in}), as arrays for the mesh stage. */
+    private static String varyings(String direction, boolean arrays) {
+        StringBuilder text = new StringBuilder();
+        for (String[] varying : VARYINGS) {
+            text.append(varying[0].isEmpty() ? "" : varying[0] + " ").append(direction).append(' ').append(varying[1])
+                .append(' ').append(varying[2]).append(arrays ? "[]" : "").append(";\n");
+        }
+        return text.toString();
+    }
+
+    /** What {@code build} fills: one {@code v_} value for each varying, and the vertex's place on the screen. */
+    private static String built() {
+        StringBuilder text = new StringBuilder("vec4 v_position;\n");
+        for (String[] varying : VARYINGS) {
+            text.append(varying[1]).append(" v_").append(varying[2]).append(";\n");
+        }
+        return text.toString();
+    }
+
+    /** Copies what {@code build} filled to the varyings, at an index of the mesh stage's arrays or none. */
+    private static String handOn(String index) {
+        StringBuilder text = new StringBuilder();
+        for (String[] varying : VARYINGS) {
+            text.append("    ").append(varying[2]).append(index).append(" = v_").append(varying[2]).append(";\n");
+        }
+        return text.toString();
+    }
+
+    /**
+     * A face's vertex, as both techniques build it: {@code build(face, corner, tile)} reads the face's record at
+     * that index of the page and the tile's record, and fills {@code v_position} and the {@code v_} values the
+     * varyings take. With no version line: the vertex and the mesh stage each put theirs before it.
+     */
+    private static final String FACE = String.join("\n",
         "struct Tile { vec3 origin; float cell; uint tintWord; uint level; float shows; uint partners; };",
         "layout(std430, binding = 0) readonly buffer Tiles { Tile tiles[]; };",
         "layout(std430, binding = 1) readonly buffer Page { uint words[]; };",
@@ -160,34 +246,7 @@ final class DistantProgram {
         "uniform mat4 projection;",
         "uniform int imageLayers;",
         "uniform int imaged;",
-        "out vec3 fromOrigin;",
-        "out vec3 fromEye;",
-        "// What the surface is, apart from how it is lit: its flat color with the biome's tint, the",
-        "// tint alone for its image, and where its image lies.",
-        "out vec3 faceAlbedo;",
-        "out vec3 faceTint;",
-        "out vec2 faceTexel;",
-        "flat out float faceLayer;",
-        "// How far below its top a side face's fragment lies, in blocks; 0 on a top or bottom face.",
-        "out float faceBelow;",
-        "// How it is lit: sky light, the day, corner occlusion and the shade of its direction.",
-        "out float faceLight;",
-        "out float faceCover;",
-        "// A hair's breadth into the block a side face belongs to, so that the face is counted to",
-        "// that block's chunk column and not to the one it looks at.",
-        "flat out vec2 faceInto;",
-        "// The tile's level, and how much of it shows: 0 to 1 while it arrives, below 0 for a tile",
-        "// kept past its ring, which takes no part in any fade.",
-        "flat out int faceLevel;",
-        "flat out float faceShows;",
-        "// Which of the tile's partners in a crossfade are stored: 1 its children, 2 the tile over it.",
-        "flat out int facePartners;",
-        "// For the targets: which way the face looks, its state's number in near terrain's table, its",
-        "// sky light as stored, 0 to 1, and its corner occlusion as a factor.",
-        "flat out int faceDirection;",
-        "flat out uint faceState;",
-        "flat out float faceSky;",
-        "out float faceOcclusion;",
+        built(),
         "const vec3 LEVEL[8] = vec3[8](vec3(1.0, 0.2, 0.2), vec3(1.0, 0.6, 0.1), vec3(1.0, 1.0, 0.2),",
         "    vec3(0.2, 0.9, 0.2), vec3(0.2, 0.9, 0.9), vec3(0.3, 0.4, 1.0), vec3(0.8, 0.3, 1.0), vec3(1.0));",
         "const int CORNER[6] = int[6](0, 1, 2, 2, 1, 3);",
@@ -195,9 +254,7 @@ final class DistantProgram {
         "vec3 rgb(uint value) {",
         "    return vec3(float((value >> 16) & 255u), float((value >> 8) & 255u), float(value & 255u)) / 255.0;",
         "}",
-        "void main() {",
-        "    int face = gl_VertexID / 6;",
-        "    int corner = CORNER[gl_VertexID - face * 6];",
+        "void build(int face, int corner, uint tileIndex) {",
         "    uint low = words[2 * face];",
         "    uint high = words[2 * face + 1];",
         "    uint x = low & 63u;",
@@ -208,7 +265,7 @@ final class DistantProgram {
         "    uint material = (high >> 7) & 8191u;",
         "    uint light = (high >> 20) & 15u;",
         "    uint occlusion = high >> 24;",
-        "    Tile tile = tiles[gl_BaseInstance];",
+        "    Tile tile = tiles[tileIndex];",
         "    float across = float(corner & 1);",
         "    float along = float(corner >> 1);",
         "    vec3 place;",
@@ -219,9 +276,9 @@ final class DistantProgram {
         "            float(y) - (direction == 0u ? topDrop : 0.0),",
         "            (float(z) + along * depth) * tile.cell);",
         "        // A tile's corner is a block's corner, so a block's image repeats a block apart.",
-        "        faceTexel = place.xz;",
-        "        faceBelow = 0.0;",
-        "        faceInto = vec2(0.0);",
+        "        v_faceTexel = place.xz;",
+        "        v_faceBelow = 0.0;",
+        "        v_faceInto = vec2(0.0);",
         "    } else {",
         "        // A side face's corners run lower left, lower right, upper left, upper right as seen",
         "        // from outside it: north and east faces have their left at the higher coordinate.",
@@ -233,22 +290,22 @@ final class DistantProgram {
         "        else { px += 1.0; pz += 1.0 - across; }",
         "        place = vec3(px * tile.cell, float(y) + along * float(extent + 1u), pz * tile.cell);",
         "        // Along the face and down it; a mirrored image is not told from one that is not.",
-        "        faceTexel = vec2(direction < 4u ? place.x : place.z, -place.y);",
-        "        faceBelow = float(y) + float(extent + 1u) - place.y;",
-        "        faceInto = direction == 2u ? vec2(0.0, 0.01) : direction == 3u ? vec2(0.0, -0.01)",
+        "        v_faceTexel = vec2(direction < 4u ? place.x : place.z, -place.y);",
+        "        v_faceBelow = float(y) + float(extent + 1u) - place.y;",
+        "        v_faceInto = direction == 2u ? vec2(0.0, 0.01) : direction == 3u ? vec2(0.0, -0.01)",
         "            : direction == 4u ? vec2(0.01, 0.0) : vec2(-0.01, 0.0);",
         "        // A water side's upper edge meets its lowered surface; topDrop is 0 for every other layer.",
         "        place.y -= along * topDrop;",
         "    }",
-        "    faceLevel = int(tile.level);",
-        "    faceShows = tile.shows;",
-        "    facePartners = int(tile.partners);",
-        "    fromOrigin = tile.origin + place;",
-        "    fromEye = (modelView * vec4(fromOrigin, 1.0)).xyz;",
-        "    gl_Position = viewProjection * vec4(fromOrigin, 1.0);",
+        "    v_faceLevel = int(tile.level);",
+        "    v_faceShows = tile.shows;",
+        "    v_facePartners = int(tile.partners);",
+        "    v_fromOrigin = tile.origin + place;",
+        "    v_fromEye = (modelView * vec4(v_fromOrigin, 1.0)).xyz;",
+        "    v_position = viewProjection * vec4(v_fromOrigin, 1.0);",
         "    if (overlay == 1) {",
         "        // Straight away from the eye: the same place on the screen, a little deeper.",
-        "        gl_Position = projection * vec4(fromEye * " + (1f + BOX_VIEW_PUSH) + ", 1.0);",
+        "        v_position = projection * vec4(v_fromEye * " + (1f + BOX_VIEW_PUSH) + ", 1.0);",
         "    }",
         "    // Three words a material: its top, its sides, and its state's number, which nothing reads",
         "    // yet. Its images are two layers a material.",
@@ -256,41 +313,210 @@ final class DistantProgram {
         "    uint entry = materials[" + MaterialTable.ENTRY_WORDS + "u * material + side];",
         "    uint slot = 2u * material + side;",
         "    uint tint = (entry >> 24) & 3u;",
-        "    faceCover = float(entry >> 26) / 63.0;",
-        "    faceTint = vec3(1.0);",
+        "    v_faceCover = float(entry >> 26) / 63.0;",
+        "    v_faceTint = vec3(1.0);",
         "    if (tint != 0u) {",
         "        uint column = z * 64u + x;",
         "        uint biome = (words[tile.tintWord + (column >> 2)] >> (8u * (column & 3u))) & 255u;",
-        "        faceTint = rgb(biomes[3u * biome + tint - 1u]);",
+        "        v_faceTint = rgb(biomes[3u * biome + tint - 1u]);",
         "    }",
-        "    faceAlbedo = rgb(entry) * faceTint;",
+        "    v_faceAlbedo = rgb(entry) * v_faceTint;",
         "    // Images are for level 0, whose cells are blocks, and not for water; -1 is none.",
-        "    faceLayer = imaged == 1 && tile.level == 0u && int(slot) < imageLayers ? float(slot) : -1.0;",
+        "    v_faceLayer = imaged == 1 && tile.level == 0u && int(slot) < imageLayers ? float(slot) : -1.0;",
         "    float closed = float((occlusion >> (2 * corner)) & 3u);",
         "    float lit = 0.2 + 0.8 * (float(light) / 15.0) * daylight;",
-        "    faceLight = lit * (1.0 - " + OCCLUSION_STEP + " * closed) * SHADE[direction];",
-        "    faceDirection = int(direction);",
-        "    faceState = materials[" + MaterialTable.ENTRY_WORDS + "u * material + " + MaterialTable.STATE_WORD + "u];",
-        "    faceSky = float(light) / 15.0;",
+        "    v_faceLight = lit * (1.0 - " + OCCLUSION_STEP + " * closed) * SHADE[direction];",
+        "    v_faceDirection = int(direction);",
+        "    v_faceState = materials[" + MaterialTable.ENTRY_WORDS + "u * material + " + MaterialTable.STATE_WORD + "u];",
+        "    v_faceSky = float(light) / 15.0;",
         "    // For the targets, occlusion on the game's scale, which near terrain writes: 1 open, 0.2",
         "    // less for each closed neighbor of the corner, 0.4 where both edge neighbors are closed.",
         "    // A coarse cell stands for many blocks of which only those along the edge are closed in:",
         "    // its value is the mean over the cell, the fine value's darkening over the cell's size.",
         "    float game = closed >= 3.0 ? 0.4 : 1.0 - 0.2 * closed;",
-        "    faceOcclusion = 1.0 - (1.0 - game) / tile.cell;",
+        "    v_faceOcclusion = 1.0 - (1.0 - game) / tile.cell;",
         "    if (debugMode == 2 || debugMode == 4) {",
-        "        faceAlbedo = LEVEL[min(tile.level, 7u)];",
-        "        faceLight = (0.55 + 0.45 * SHADE[direction]) * (1.0 - 0.1 * closed);",
-        "        faceLayer = -1.0;",
+        "        v_faceAlbedo = LEVEL[min(tile.level, 7u)];",
+        "        v_faceLight = (0.55 + 0.45 * SHADE[direction]) * (1.0 - 0.1 * closed);",
+        "        v_faceLayer = -1.0;",
         "        // The edges view: a face on the tile's outer side, a skirt or a side face over one, in magenta.",
         "        bool outer = direction == 2u && z == 0u || direction == 3u && z == 63u || direction == 4u && x == 0u",
         "            || direction == 5u && x == 63u;",
         "        if (debugMode == 4 && outer) {",
-        "            faceAlbedo = vec3(1.0, 0.0, 1.0);",
-        "            faceLight = 1.0;",
+        "            v_faceAlbedo = vec3(1.0, 0.0, 1.0);",
+        "            v_faceLight = 1.0;",
         "        }",
         "    }",
         "}");
+
+    private static final String VERTEX = String.join("\n",
+        "#version 460 compatibility",
+        FACE,
+        varyings("out", false),
+        "void main() {",
+        "    int face = gl_VertexID / 6;",
+        "    build(face, CORNER[gl_VertexID - face * 6], uint(gl_BaseInstance));",
+        "    gl_Position = v_position;",
+        handOn(""),
+        "}");
+
+    /** The mesh technique's storage buffer of task entries ({@code TileDraws.tasks}). */
+    private static final int TASKS_BINDING = 5;
+
+    /** The words of the task stage's output that hold the pieces it sends on, a byte each. */
+    private static int pieceWords(int faces) {
+        return TileDraws.TASK_CLUSTERS * (ClusterBounds.FACES / faces) / 4;
+    }
+
+    /** The block the task stage hands each mesh work group: its entry, and the pieces of it to expand. */
+    private static String taskBlock(String direction, int faces) {
+        return "taskNV " + direction + " Task { uint entry; uint pieces[" + pieceWords(faces) + "]; } "
+            + (direction.equals("out") ? "OUT" : "IN") + ";";
+    }
+
+    /**
+     * How far the eye may be behind a face's plane, in blocks, and the face still be counted as turned away: none.
+     * A cluster is skipped only when the eye is at least this far on the back of every face's plane.
+     */
+    static final float FACING_MARGIN = 1f / 256;
+
+    /**
+     * The task stage, a work group an entry of up to 32 clusters, an invocation a cluster: it tests the
+     * cluster's box against the view's four side planes, by its eight corners in clip space, and, where asked,
+     * against the eye for the direction its faces look; it then sends on, in their order, the pieces of
+     * {@code faces} faces of the clusters left, one mesh work group each.
+     */
+    static String task(int faces) {
+        int pieces = ClusterBounds.FACES / faces;
+        return String.join("\n",
+            "#version 460 compatibility",
+            "#extension GL_NV_mesh_shader : require",
+            "layout(local_size_x = " + TileDraws.TASK_CLUSTERS + ") in;",
+            "struct Tile { vec3 origin; float cell; uint tintWord; uint level; float shows; uint partners; };",
+            "layout(std430, binding = " + TILES_BINDING + ") readonly buffer Tiles { Tile tiles[]; };",
+            "layout(std430, binding = " + PAGE_BINDING + ") readonly buffer Page { uint words[]; };",
+            "layout(std430, binding = " + TASKS_BINDING + ") readonly buffer Tasks { uvec4 tasks[]; };",
+            "uniform mat4 viewProjection;",
+            "// The eye from the view's origin, and whether clusters that face away are skipped.",
+            "uniform vec3 eye;",
+            "uniform int facing;",
+            taskBlock("out", faces),
+            "shared uint shownPieces[" + TileDraws.TASK_CLUSTERS + "];",
+            "shared uint slots[" + TileDraws.TASK_CLUSTERS * pieces + "];",
+            "// Whether every corner of a box lies beyond one of the view's side planes. Those four hold for any depth,",
+            "// reversed or not; the box is kept by a margin of float error.",
+            "bool outside(vec3 low, vec3 high) {",
+            "    vec4 most = vec4(-3.0e38);",
+            "    float far = 0.0;",
+            "    for (int i = 0; i < 8; i++) {",
+            "        vec3 corner = vec3((i & 1) != 0 ? high.x : low.x, (i & 2) != 0 ? high.y : low.y,",
+            "            (i & 4) != 0 ? high.z : low.z);",
+            "        vec4 clip = viewProjection * vec4(corner, 1.0);",
+            "        most = max(most, vec4(clip.w + clip.x, clip.w - clip.x, clip.w + clip.y, clip.w - clip.y));",
+            "        far = max(far, abs(clip.w));",
+            "    }",
+            "    return any(lessThan(most, vec4(-1.0e-4 * (far + 1.0))));",
+            "}",
+            "// Whether every face of a cluster looking one way turns its back on the eye: the eye on the back of the",
+            "// plane of the face nearest it. Direction 7 is a group drawn whatever way it looks.",
+            "bool away(uint direction, vec3 low, vec3 high) {",
+            "    float margin = " + FACING_MARGIN + ";",
+            "    if (direction == 0u) { return eye.y < low.y - margin; }",
+            "    if (direction == 1u) { return eye.y > high.y + margin; }",
+            "    if (direction == 2u) { return eye.z > high.z + margin; }",
+            "    if (direction == 3u) { return eye.z < low.z - margin; }",
+            "    if (direction == 4u) { return eye.x > high.x + margin; }",
+            "    if (direction == 5u) { return eye.x < low.x - margin; }",
+            "    return false;",
+            "}",
+            "void main() {",
+            "    uint t = gl_LocalInvocationID.x;",
+            "    uvec4 task = tasks[gl_WorkGroupID.x];",
+            "    uint first = t * " + ClusterBounds.FACES + "u;",
+            "    uint mine = 0u;",
+            "    if (first < task.z) {",
+            "        uint lowWord = words[task.w + 2u * t];",
+            "        uint highWord = words[task.w + 2u * t + 1u];",
+            "        Tile tile = tiles[task.x & 16777215u];",
+            "        vec3 low = tile.origin + vec3(float(lowWord & 127u) * tile.cell, float(highWord & 65535u),",
+            "            float((lowWord >> 7) & 127u) * tile.cell);",
+            "        vec3 high = tile.origin + vec3(float((lowWord >> 14) & 127u) * tile.cell, float(highWord >> 16),",
+            "            float((lowWord >> 21) & 127u) * tile.cell);",
+            "        if (!outside(low, high) && (facing == 0 || !away(task.x >> 24, low, high))) {",
+            "            mine = (min(" + ClusterBounds.FACES + "u, task.z - first) + " + (faces - 1) + "u) / " + faces + "u;",
+            "        }",
+            "    }",
+            "    shownPieces[t] = mine;",
+            "    memoryBarrierShared();",
+            "    barrier();",
+            "    uint before = 0u;",
+            "    for (uint i = 0u; i < t; i++) {",
+            "        before += shownPieces[i];",
+            "    }",
+            "    for (uint p = 0u; p < mine; p++) {",
+            "        slots[before + p] = t * " + pieces + "u + p;",
+            "    }",
+            "    memoryBarrierShared();",
+            "    barrier();",
+            "    if (t == " + (TileDraws.TASK_CLUSTERS - 1) + "u) {",
+            "        gl_TaskCountNV = before + mine;",
+            "        OUT.entry = gl_WorkGroupID.x;",
+            "    }",
+            "    for (uint w = t; w < " + pieceWords(faces) + "u; w += " + TileDraws.TASK_CLUSTERS + "u) {",
+            "        OUT.pieces[w] = (slots[4u * w] & 255u) | (slots[4u * w + 1u] & 255u) << 8",
+            "            | (slots[4u * w + 2u] & 255u) << 16 | (slots[4u * w + 3u] & 255u) << 24;",
+            "    }",
+            "}");
+    }
+
+    /**
+     * The mesh stage, a work group a piece of {@code faces} faces: each face's four corners are built as the vertex
+     * stage builds them, from the same text, and joined into the same two triangles, corners 0 1 2 and 2 1 3.
+     */
+    static String mesh(int faces) {
+        return String.join("\n",
+            "#version 460 compatibility",
+            "#extension GL_NV_mesh_shader : require",
+            "layout(local_size_x = " + TileDraws.TASK_CLUSTERS + ") in;",
+            "layout(max_vertices = " + 4 * faces + ", max_primitives = " + 2 * faces + ") out;",
+            "layout(triangles) out;",
+            taskBlock("in", faces),
+            "layout(std430, binding = " + TASKS_BINDING + ") readonly buffer Tasks { uvec4 tasks[]; };",
+            FACE,
+            varyings("out", true),
+            "void main() {",
+            "    uvec4 task = tasks[IN.entry];",
+            "    uint piece = (IN.pieces[gl_WorkGroupID.x >> 2] >> (8u * (gl_WorkGroupID.x & 3u))) & 255u;",
+            "    uint from = piece * " + faces + "u;",
+            "    uint count = min(" + faces + "u, task.z - from);",
+            "    uint t = gl_LocalInvocationID.x;",
+            "    for (uint v = t; v < 4u * count; v += " + TileDraws.TASK_CLUSTERS + "u) {",
+            "        build(int(task.y + from + (v >> 2)), int(v & 3u), task.x & 16777215u);",
+            "        gl_MeshVerticesNV[v].gl_Position = v_position;",
+            handOn("[v]"),
+            "    }",
+            "    for (uint f = t; f < count; f += " + TileDraws.TASK_CLUSTERS + "u) {",
+            "        uint at = 6u * f;",
+            "        uint corner = 4u * f;",
+            "        gl_PrimitiveIndicesNV[at] = corner;",
+            "        gl_PrimitiveIndicesNV[at + 1u] = corner + 1u;",
+            "        gl_PrimitiveIndicesNV[at + 2u] = corner + 2u;",
+            "        gl_PrimitiveIndicesNV[at + 3u] = corner + 2u;",
+            "        gl_PrimitiveIndicesNV[at + 4u] = corner + 1u;",
+            "        gl_PrimitiveIndicesNV[at + 5u] = corner + 3u;",
+            "    }",
+            "    if (t == 0u) {",
+            "        gl_PrimitiveCountNV = 2u * count;",
+            "    }",
+            "}");
+    }
+
+    /** The task and mesh stages for the setting's piece size, for the shader check to compile. */
+    static final String TASK = task(DistantSettings.MESH_FACES);
+    static final String MESH = mesh(DistantSettings.MESH_FACES);
+    /** The other piece size's, so the check compiles both. */
+    static final String TASK_OTHER = task(DistantSettings.MESH_FACES == 16 ? 8 : 16);
+    static final String MESH_OTHER = mesh(DistantSettings.MESH_FACES == 16 ? 8 : 16);
     /**
      * The fragment stage's last step on the forward path, and its output: the surface times the
      * face's own light, then the world's fog. Everything before it (what near terrain covers, the
@@ -635,6 +861,21 @@ final class DistantProgram {
     private int cutoutLocation;
     /** Whether the draw under way writes the targets for shading and not the frame. */
     private boolean targets;
+    /**
+     * The mesh technique's programs, forward and into the targets, and their uniforms' places; 0 where the
+     * technique is not asked for, mesh shaders are not present, or its stages did not build.
+     */
+    private int meshProgram;
+    private int meshTargetsProgram;
+    private int[] meshLocations;
+    private int[] meshTargetsLocations;
+    private final int[] eyeLocations = new int[2];
+    private final int[] facingLocations = new int[2];
+    private int taskBuffer;
+    /** Whether the next draws of the opaque layers are to be the mesh technique's, and whether the last forward one was. */
+    private boolean meshNext;
+    private boolean meshDrawn;
+    private final float[] eye = new float[3];
     private int vertexArray;
     private int commandBuffer;
     private int recordBuffer;
@@ -682,20 +923,6 @@ final class DistantProgram {
     }
 
     /**
-     * Draws a frame's list: its three layers in turn, each with one indirect draw for each page that
-     * has commands in it.
-     *
-     * @param modelView  the view's matrices, column-major, as the driver holds them
-     * @param nearBox    the box of loaded cubes, less the view's origin: minimum then maximum
-     * @param daylight   how bright the sky is, 0 to 1
-     * @param cover      near terrain's coverage map, whose side is 0 when the box is to be used
-     * @param coverX     the map's lowest x and z, less the view's origin
-     * @param fade       where level 0's images begin to fade and where they are gone, from the eye
-     * @param holes      for each level, its hole from the view's origin, four floats; null for no crossfade
-     * @param bandWidths for each level, the width of the band inside its hole
-     * @return how many draws were issued
-     */
-    /**
      * Draws the opaque layers again into near terrain's targets for shading, which must be bound
      * with their viewport: the same faces by the same rules, with the last step writing the targets.
      * Not the water, and not a debug view's second draw.
@@ -729,12 +956,70 @@ final class DistantProgram {
         }
     }
 
+    /** Whether the next draws of the opaque and leaf layers are to be drawn by the mesh technique, where it is built. */
+    void technique(boolean mesh) {
+        meshNext = mesh;
+    }
+
+    /** Whether the last forward draw of the opaque and leaf layers was the mesh technique's. */
+    boolean drewMesh() {
+        return meshDrawn;
+    }
+
+    /** Whether the mesh technique's programs were built: false before the first draw too. */
+    boolean meshBuilt() {
+        return meshProgram != 0;
+    }
+
+    /**
+     * Draws a frame's list: the layers asked for, each with one indirect draw for each page that has
+     * commands in it, or, for the opaque and leaf layers by the mesh technique, one launch of task work
+     * groups for each page that has task entries in it.
+     *
+     * @param modelView  the view's matrices, column-major, as the driver holds them
+     * @param nearBox    the box of loaded cubes, less the view's origin: minimum then maximum
+     * @param daylight   how bright the sky is, 0 to 1
+     * @param cover      near terrain's coverage map, whose side is 0 when the box is to be used
+     * @param coverX     the map's lowest x and z, less the view's origin
+     * @param fade       where level 0's images begin to fade and where they are gone, from the eye
+     * @param holes      for each level, its hole from the view's origin, four floats; null for no crossfade
+     * @param bandWidths for each level, the width of the band inside its hole
+     * @return how many draws were issued
+     */
     int draw(TileDraws list, DistantArena arena, DistantMaterials materials, float[] modelView, float[] projection,
         float[] nearBox, float daylight, DistantCover cover, float coverX, float coverZ, float[] fade,
         float[] holes, float[] bandWidths, int levels, int[] shownMasks, float[] squareOrigins, int across, float[] joinBand) {
         if (program == 0) {
             create();
         }
+        // The mesh technique draws the opaque and leaf layers, forward and into the targets; water, the debug views
+        // and the box view's second draw stay the vertex technique's.
+        boolean mesh = meshNext && meshProgram != 0 && (targets || layers == OPAQUE)
+            && DistantSettings.DEBUG == DistantSettings.DEBUG_NONE;
+        if (!targets && layers == OPAQUE) {
+            meshDrawn = mesh;
+        }
+        if (!mesh) {
+            return drawWith(list, arena, materials, modelView, projection, nearBox, daylight, cover, coverX, coverZ,
+                fade, holes, bandWidths, levels, shownMasks, squareOrigins, across, joinBand, false);
+        }
+        int kept = program;
+        int[] keptLocations = locations();
+        program = targets ? meshTargetsProgram : meshProgram;
+        locations(targets ? meshTargetsLocations : meshLocations);
+        try {
+            return drawWith(list, arena, materials, modelView, projection, nearBox, daylight, cover, coverX, coverZ,
+                fade, holes, bandWidths, levels, shownMasks, squareOrigins, across, joinBand, true);
+        } finally {
+            program = kept;
+            locations(keptLocations);
+        }
+    }
+
+    private int drawWith(TileDraws list, DistantArena arena, DistantMaterials materials, float[] modelView,
+        float[] projection, float[] nearBox, float daylight, DistantCover cover, float coverX, float coverZ,
+        float[] fade, float[] holes, float[] bandWidths, int levels, int[] shownMasks, float[] squareOrigins,
+        int across, float[] joinBand, boolean mesh) {
         GL45.glNamedBufferData(commandBuffer, list.commands(), GL15.GL_STREAM_DRAW);
         GL45.glNamedBufferData(recordBuffer, list.records(), GL15.GL_STREAM_DRAW);
         multiply(projection, modelView, viewProjection);
@@ -785,17 +1070,25 @@ final class DistantProgram {
         GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, commandBuffer);
         GL20.glUniform1i(overlayLocation, 0);
         boolean opaque = targets || layers == OPAQUE;
+        if (mesh) {
+            int which = targets ? 1 : 0;
+            eye(modelView, eye);
+            GL20.glUniform3f(eyeLocations[which], eye[0], eye[1], eye[2]);
+            GL20.glUniform1i(facingLocations[which], DistantSettings.facing ? 1 : 0);
+            GL45.glNamedBufferData(taskBuffer, list.tasks(), GL15.GL_STREAM_DRAW);
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, TASKS_BINDING, taskBuffer);
+        }
         int draws;
         if (opaque) {
-            draws = layers(list, arena, true, false, false);
+            draws = layers(list, arena, true, false, false, mesh);
         } else if (layers == WATER_INTO_SET) {
-            draws = layers(list, arena, false, true, false);
+            draws = layers(list, arena, false, true, false, false);
         } else {
             // Over the opaque layers already drawn, and out of the depth: what is under water
             // stays the bed for whatever reads the depth afterwards.
             boolean wrote = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
             GL11.glDepthMask(false);
-            draws = layers(list, arena, false, true, true);
+            draws = layers(list, arena, false, true, true, false);
             GL11.glDepthMask(wrote);
         }
         if (DistantSettings.DEBUG == DistantSettings.DEBUG_BOX && !targets && opaque) {
@@ -804,11 +1097,14 @@ final class DistantProgram {
             GL20.glUniformMatrix4fv(projectionLocation, false, projection);
             // Not the water: its faces lie over the sea bed, and near water, which writes no depth,
             // cannot hide them. Without them, magenta seen through near water is a missing sea bed.
-            draws += layers(list, arena, true, false, false);
+            draws += layers(list, arena, true, false, false, false);
         }
         GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
         for (int binding = TILES_BINDING; binding <= BIOMES_BINDING; binding++) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, binding, 0);
+        }
+        if (mesh) {
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, TASKS_BINDING, 0);
         }
         if (culling) {
             GL11.glEnable(GL11.GL_CULL_FACE);
@@ -821,8 +1117,11 @@ final class DistantProgram {
      * The frame's layers asked for, one indirect draw for each page that has commands in it.
      *
      * @param blendWater whether water is blended over what is drawn; else it is written unblended, into the water set
+     * @param mesh       whether the mesh technique draws: one launch of task work groups a layer and page, each a
+     *                   task entry ({@link TileDraws#taskStart}), in place of the indirect draw
      */
-    private int layers(TileDraws list, DistantArena arena, boolean opaque, boolean water, boolean blendWater) {
+    private int layers(TileDraws list, DistantArena arena, boolean opaque, boolean water, boolean blendWater,
+        boolean mesh) {
         // Every layer is drawn unblended whatever the game left set, but water drawn forward, which is
         // blended by its image's alpha as the game blends near water over its bed. Into the water set
         // its color and that alpha are written as they are, and the set is blended once. The blend
@@ -856,15 +1155,19 @@ final class DistantProgram {
                     GL11.GL_ONE_MINUS_SRC_ALPHA);
             }
             for (int page = 0; page < list.pages(); page++) {
-                int count = list.runCount(layer, page);
+                int count = mesh ? list.taskCount(layer, page) : list.runCount(layer, page);
                 if (count == 0) {
                     continue;
                 }
                 GL20.glUniform1f(topDropLocation, NearCover.topDrop(layer));
                 GL20.glUniform1i(imagedLocation, layer == TileDraws.WATER ? 0 : 1);
                 GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, PAGE_BINDING, arena.buffer(page));
-                GL43.glMultiDrawArraysIndirect(GL11.GL_TRIANGLES, list.runOffset(layer, page), count,
-                    TileDraws.COMMAND_BYTES);
+                if (mesh) {
+                    NVMeshShader.glDrawMeshTasksNV(list.taskStart(layer, page), count);
+                } else {
+                    GL43.glMultiDrawArraysIndirect(GL11.GL_TRIANGLES, list.runOffset(layer, page), count,
+                        TileDraws.COMMAND_BYTES);
+                }
                 draws++;
             }
             if (blended) {
@@ -930,6 +1233,9 @@ final class DistantProgram {
         }
         GL20.glDeleteShader(targetsFragment);
         GL20.glDeleteShader(vertex);
+        if (DistantSettings.CLUSTERS) {
+            buildMesh();
+        }
         locate(program);
         // No vertex attributes: every vertex comes from the page.
         vertexArray = GL45.glCreateVertexArrays();
@@ -1020,6 +1326,85 @@ final class DistantProgram {
         fadeFrameLocation = kept[i++];
         coverHeightsLocation = kept[i++];
         cutoutLocation = kept[i];
+    }
+
+    /**
+     * Builds the mesh technique's two programs, where mesh shaders are present: the task and mesh stages with the
+     * forward fragment stage and with the targets'. A platform without them, or stages that do not build, leave the
+     * vertex technique drawing, with a line in the log.
+     */
+    private void buildMesh() {
+        if (!PlatformGateHandler.capabilities().has(Capability.MESH_SHADERS)) {
+            Quadrature.LOGGER.warn("Distant terrain: the mesh technique was asked for and mesh shaders are not present; "
+                + "the vertex technique draws.");
+            return;
+        }
+        int task = 0;
+        int meshStage = 0;
+        int forward = 0;
+        int written = 0;
+        try {
+            task = compile(NVMeshShader.GL_TASK_SHADER_NV, TASK);
+            meshStage = compile(NVMeshShader.GL_MESH_SHADER_NV, MESH);
+            forward = compile(GL20.GL_FRAGMENT_SHADER, FRAGMENT);
+            written = compile(GL20.GL_FRAGMENT_SHADER, FRAGMENT_TARGETS);
+            meshProgram = link(task, meshStage, forward, "Distant terrain mesh program");
+            meshTargetsProgram = link(task, meshStage, written, "Distant terrain mesh targets program");
+        } catch (IllegalStateException failure) {
+            Quadrature.LOGGER.error("Distant terrain: the mesh technique did not build; the vertex technique draws.",
+                failure);
+            if (meshProgram != 0) {
+                GL20.glDeleteProgram(meshProgram);
+            }
+            meshProgram = 0;
+            meshTargetsProgram = 0;
+        } finally {
+            for (int shader : new int[] {task, meshStage, forward, written}) {
+                if (shader != 0) {
+                    GL20.glDeleteShader(shader);
+                }
+            }
+        }
+        if (meshProgram == 0) {
+            return;
+        }
+        locate(meshProgram);
+        meshLocations = locations();
+        eyeLocations[0] = GL20.glGetUniformLocation(meshProgram, "eye");
+        facingLocations[0] = GL20.glGetUniformLocation(meshProgram, "facing");
+        locate(meshTargetsProgram);
+        meshTargetsLocations = locations();
+        eyeLocations[1] = GL20.glGetUniformLocation(meshTargetsProgram, "eye");
+        facingLocations[1] = GL20.glGetUniformLocation(meshTargetsProgram, "facing");
+        taskBuffer = GL45.glCreateBuffers();
+        Quadrature.LOGGER.info("Distant terrain: the mesh technique is built, {} faces a mesh work group ({} vertices, "
+            + "{} triangles), clusters of {} faces culled in the task stage", DistantSettings.MESH_FACES,
+            4 * DistantSettings.MESH_FACES, 2 * DistantSettings.MESH_FACES, ClusterBounds.FACES);
+    }
+
+    private static int link(int task, int mesh, int fragment, String name) {
+        int linked = GL20.glCreateProgram();
+        GL20.glAttachShader(linked, task);
+        GL20.glAttachShader(linked, mesh);
+        GL20.glAttachShader(linked, fragment);
+        GL20.glLinkProgram(linked);
+        if (GL20.glGetProgrami(linked, GL20.GL_LINK_STATUS) == 0) {
+            String log = GL20.glGetProgramInfoLog(linked);
+            GL20.glDeleteProgram(linked);
+            throw new IllegalStateException(name + ": " + log);
+        }
+        return linked;
+    }
+
+    /**
+     * The eye from the view's origin, out of the model-view, column-major: a turn and a move, so the eye is the move
+     * turned back, {@code -R^T t}.
+     */
+    static void eye(float[] modelView, float[] into) {
+        for (int axis = 0; axis < 3; axis++) {
+            into[axis] = -(modelView[axis * 4] * modelView[12] + modelView[axis * 4 + 1] * modelView[13]
+                + modelView[axis * 4 + 2] * modelView[14]);
+        }
     }
 
     private static int compile(int type, String source) {
