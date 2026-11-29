@@ -239,9 +239,9 @@ reopened.
 | Service | What it is | State (2026-11-25) |
 |---|---|---|
 | S1 | Terrain to the horizon, unvisited land included: rings to level 7 sampled from the client's terrain preview (D12) | Built |
-| S2 | What players change shows from afar: cubes that differ from generation, reduced to runs and merged into tiles | Not built |
-| S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Not built; in scope |
-| S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Built and measured (DISTANT 24); the overlay's version is 0 until S2 exists |
+| S2 | What players change shows from afar: cubes that differ from generation, reduced to runs and merged into tiles | Built and measured (DISTANT 25): a tower shows from 2 km, stored tiles patched 0.67 s after the build |
+| S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Built and measured on a dedicated server (DISTANT 25.5): 0.012 ms a tick over the minute of a 66-cube fill, reductions off the tick; single player shares the path, not run |
+| S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Built and measured (DISTANT 24); tiles are kept for the overlay's version (DISTANT 25.3) |
 | S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built; parts not run in a game (DISTANT 18.4) |
 | S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Side faces and the join built and passed on both paths (DISTANT 21.3, 21.5, 21.6); leaves as cutout not built (DISTANT 4) |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
@@ -282,6 +282,13 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
   465).
 - *P4-R1, design written:* DISTANT 22. The edited bit, its index, the reduction with the exposure rule and the
   messages are Cubature's, asked of it by requisition; the open question is the rule for cells wider than a block.
+- *P4-B1, done:* DISTANT 25. Cubature's far-view stream (its change bus, milestone 3) keeps edited cubes as runs
+  with the exposure rule and sends far tiles' patches; distant terrain keeps what the overlay knows of each tile beside
+  the tile store's versions, asks for patches nearest first within a budget and lays them over the kept runs. The rule
+  for cells wider than a block (22.5) is Cubature's: the written column nearest the cell's middle, the column the
+  preview is sampled at. On a dedicated server a gold tower showed from 2 km, the only change in the view; stored tiles
+  took its patch 0.67 s after the fill; the far view took 0.012 ms of the tick over that minute; the index came back
+  with the world at the next join (Workbench ledger runs 476 and 478). Single player shares the path and was not run.
 - *P4-V1, measured:* DISTANT 23 (ledger run 466). The spikes follow new materials, not tiles: each refresh regenerates
   the mip levels of the whole material image array. Fixes are ranked there.
 - *P4-B2, done:* DISTANT 24. Per-tile versions and tickets in the schedule, kept runs beside each stored tile, and a

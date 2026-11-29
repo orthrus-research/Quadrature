@@ -159,6 +159,21 @@ final class DistantSettings {
      */
     static final boolean NEAR_FIRST = FILL && !"coarse".equals(System.getProperty("quadrature.distant.order", "near"));
 
+    /**
+     * {@code quadrature.distant.overlay}: {@code on} (the default) lays the server's overlay of edits over the
+     * terrain preview where the server offers it (DISTANT 25); {@code off} draws the preview alone.
+     */
+    static final boolean OVERLAY = !"off".equals(System.getProperty("quadrature.distant.overlay", "on"));
+
+    /** {@code quadrature.distant.overlayPerSecond}: patches asked for a second at most; 32 by default. */
+    static final int OVERLAY_PER_SECOND = Math.max(1, Integer.getInteger("quadrature.distant.overlayPerSecond", 32));
+
+    /** {@code quadrature.distant.overlayAtOnce}: patch requests on their way at once at most; 16 by default. */
+    static final int OVERLAY_AT_ONCE = Math.max(1, Integer.getInteger("quadrature.distant.overlayAtOnce", 16));
+
+    /** {@code quadrature.overlayLog}: a line for each patch as it arrives and as it is drawn, with the epoch time. */
+    static final boolean OVERLAY_LOG = Boolean.getBoolean("quadrature.overlayLog");
+
     /** Frames over which a newly stored tile fades in. */
     static final int ARRIVAL_FRAMES = 24;
 

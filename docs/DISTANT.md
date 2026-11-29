@@ -2421,7 +2421,7 @@ Step 5 waits on the shader thread's water pass.
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain
 preview, which is a pure function of the seed and the world's definitions; terrain that differs from it is not seen
 from afar. This section says what counts as different, where it is recorded, how it reaches a client, how a tile
-takes it in, and what it costs. Nothing here is built.
+takes it in, and what it costs. It is built as section 25 describes; where the build differs, this section says so.
 
 ### 22.1 What exists, 2026-11-25
 
@@ -2452,22 +2452,25 @@ Quadrature's.
 
 A cube is **edited** when a block in it changes after the cube is fully populated, by any cause: a player, a
 machine, an explosion, a command, another mod. Generation, population and light do not count, nor do entities or
-block entities' own data. The mark is a bit of the cube's record, written with it, never cleared by saving. It is
-cleared only where the server establishes that the cube equals generation again (a later refinement; not needed for
-S2).
+block entities' own data. Built, the mark is the edit version Cubature's change bus keeps with each cube
+(`editVersion`, saved with it), and the changes come from the bus's `edits()` filter, which also leaves out a cube's
+settling window after population. A cube does not leave the index when it equals generation again (a later
+refinement; not needed for S2).
 
-Beside the bit, each region file keeps an **index of its edited cubes** with a version for each, so the server can
-answer "what is edited here, and since when" without reading cubes. The version is the world time of the last
-change. Edits outside a fully populated cube, which generation will overwrite, are not marked.
+Beside the mark, the server keeps an **index of edited cubes** with a version for each, so it can answer "what is
+edited here, and since when" without reading cubes. Built, it is one file for each dimension, not a part of each
+region file, and the version is the change bus's counter, which only grows, not the world time. Edits outside a
+fully populated cube, which generation will overwrite, are not marked.
 
 ### 22.3 Runs of an edited cube
 
 The server reduces an edited cube to the preview's vocabulary: for each of its 16 by 16 columns, the runs of its
-16-block span (a top, a block state, a kind), the same calls a preview sampler makes. The reduction is cached beside
-the index, so a join or a far request reads no cube.
+16-block span (a top and a block state; the client gives the kind), the same calls a preview sampler makes. The
+reduction is made when the cube is written and kept in the index, so a join or a far request reads no cube.
 
 A reduction applies the exposure rule before it is sent (`RunMesher`'s rule, run on the server): space counts only
-where it is reachable from the open sky or the tile's sides. A sealed room is sent as rock. So a buried base is not
+where it is reachable from the open sky. Built, the open sky is read from the opacity height map of the cube's
+column and of the columns beside it (25.1), in place of a tile's top and sides. A sealed room is sent as rock. So a buried base is not
 shown to every client of the server, which is also the multiplayer answer to who may see what (22.7).
 
 ### 22.4 How it reaches a client
@@ -2497,8 +2500,9 @@ blocks; at a coarser level the cell's span is the union of the edited cubes' spa
 
 Reducing a cell wider than a block needs a rule for which block stands for the cell. The preview's footprint rule is
 Riven's own; the overlay's is Cubature's server code and must give the same answer where an edited cell meets an
-unedited one, or the seam shows. **Open:** take Riven's rule through the preview interface (a call that reduces
-given columns as the sampler would), or define one rule both use. This is the one question P4-B1 must answer first.
+unedited one, or the seam shows. **Answered (P4-B1, 25.2):** one rule of Cubature's, which asks nothing of the
+generator: in each cube layer of a cell, the written column nearest the cell's middle, which is the column the preview
+is sampled at, stands for the cell.
 
 Tiles are kept, not sampled again: a collapsed `RunTile` is small (2.7 to 4.6 runs a column, section 1) and is kept
 in memory beside each resident tile, and on disk with the store of S4. A patch splits runs at the span's ends,
@@ -2509,11 +2513,11 @@ match the index's.
 
 ### 22.6 Cost
 
-- **Server tick.** Marking is a bit and an index entry per changed cube, done at the change. Reduction runs off the
-  tick on a cube copy: 4,096 cells and the exposure walk, estimated at tens of microseconds a cube (near terrain
-  meshes a cube in about 1 ms with block models). Patches at coarse levels reduce cached runs, not cubes. To be
-  measured in P4-B1 against Distant Horizons' server feed on the same server, which feeds whole loaded columns
-  (Cubature's `DISTANT-HORIZONS.md`).
+- **Server tick.** Marking is a version and an index entry per changed cube, done at the change. Reduction runs off
+  the tick on a cube copy: 4,096 cells and the exposure walk, estimated at tens of microseconds a cube (near terrain
+  meshes a cube in about 1 ms with block models). Patches at coarse levels reduce cached runs, not cubes. Measured on
+  Quadrature's own runs: the tick phase `FAR_VIEW` against the rest of the same server's tick, and the overlay on
+  against off on one instance and world (25.5).
 - **Bandwidth.** An untouched world sends nothing but empty index answers. A patch is at most 64 by 64 cells of a few
   runs each, a few kilobytes compressed; a client's ring of about 900 tiles over a large build is bounded by the tiles
   that hold edits, not by the number of edited cubes.
@@ -2528,10 +2532,11 @@ generation, as today.
 
 ### 22.8 What Cubature must add
 
-Written as a requisition for the user to take to Cubature: the edited bit and its index (22.2), the cached
-reduction with the exposure rule (22.3), the index and patch messages and the change notices (22.4), and a client
-call through which Quadrature receives patches in the preview's run vocabulary. Quadrature adds per-tile versions,
-kept run tiles, the merge and the request queue (22.5).
+Written as a requisition to Cubature: the edited mark and its index (22.2), the cached reduction with the exposure
+rule (22.3), the index and patch messages and the change notices (22.4), and a client call through which Quadrature
+receives patches in the preview's run vocabulary. Built in Cubature as the far-view stream, milestone 3 of its change
+bus (its `CHANGE-BUS.md`). Quadrature adds per-tile versions, kept run tiles, the merge and the request queue (22.5,
+25.3).
 
 ## 23. Fill spikes, measured
 
@@ -2722,6 +2727,126 @@ ledger runs 472 and 473, finding `tile-store-first-picture`.
 - **Cost.** Writing a tile took 1.95 ms on a pool thread and reading one 1.09 ms, meshing 1 ms either way. The 1,444
   tiles of the cold session took 12.6 MiB on disk, about 9 KiB a tile. The kept runs took 78.4 MiB of heap beside 912
   stored tiles.
+
+## 25. The overlay, built
+
+Work order P4-B1, services S2 and S3 ([PLAN.md](PLAN.md)), built from the design of section 22: the server's side
+in Cubature, as the far-view stream of its change bus (milestone 3 of its `CHANGE-BUS.md`), and the client's side
+in distant terrain.
+
+### 25.1 The server
+
+- **What is edited.** Cubature's change bus journals every block change in a fully populated cube outside
+  generation, population and the settling window after population, one change per cube per tick, each with the
+  next version of a counter saved with the world. The far view subscribes to it with the `edits()` filter.
+- **At the change, on the server thread,** it copies the cube's blocks and the surfaces of the cube's 18 by 18
+  block columns: one above the highest block of any opacity, read from the loaded columns' opacity height maps. The
+  copy goes to the far view's one worker thread, which does everything else.
+- **The runs.** The worker reduces the copy to the preview's vocabulary: for each of the 256 columns, the runs of
+  its 16 blocks, each a top and a block state.
+- **The exposure rule.** Space is a block whose material is not opaque (air, plants, leaves, glass, liquids). A
+  stretch of space counts when part of it lies above its column's surface, when it lies on a side of the cube and
+  part of it lies above the surface of the column beyond, or when it overlaps in height a stretch beside it that
+  counts. Space that does not count takes the opaque state under it, or over it, or stone. So a sealed room or a
+  mine is sent as the rock around it, and a window or an open door lets the sky into a house. It is `RunMesher`'s
+  exposure rule with the open sky read from the height map in place of a tile's top and sides.
+- **The index.** Each edited cube keeps its latest version, the block columns its edits wrote (each written 4x4x4
+  sub-block of the change's mask marks its 4 by 4 columns, joined over every change) and its runs, by level-0 tile
+  (64 by 64 blocks) with the highest version in each. A cube joins at its first edit unless its runs are all opaque
+  and every surface over it and around it lies above its top, where generation shows the same; once in, it stays.
+  The index is written with the world to one file for each dimension.
+
+### 25.2 The footprint rule
+
+The open question of 22.5 is answered with one rule, Cubature's, which asks nothing of the generator. A patch holds,
+for each cell of the tile and its apron and each cube layer where an edited cube's written columns fall in the cell's
+footprint, that cube's 16 blocks as runs; elsewhere the preview stands. In such a layer one block column stands for
+the cell: of the written columns in the footprint, the one nearest the cell's middle, ties to the lower z and then
+the lower x.
+
+- The middle is the column distant terrain samples the preview at for the cell (`cell / 2` from its corner on each
+  axis, `DistantWorkers`). Where an edit covers it, the cell takes that very column's blocks, so it meets the
+  preview's cells beside it as generation meets them, and no seam is made by the rule.
+- Where an edit misses the middle it still shows, standing for the whole cell, as a preview cell stands for features
+  smaller than it. A structure therefore grows by up to a cell at its edges, at the coarse levels only where it is
+  smaller than a cell.
+- At one block a cell is its column. The preview's own rule for features smaller than a cell (Riven's stand canopy)
+  stays the generator's; a patched cell shows its column's real blocks instead, which is a difference of a few blocks
+  where the edited cube holds trees.
+
+### 25.3 The client
+
+- **Versions.** `OverlayTiles` keeps, for each wanted tile, the index's version (the highest of the level-0 tiles
+  under it, as Cubature's client keeps them for every level), the version of the patch held and the version the
+  stored tile holds; the schedule's version of the tile (24.1) is the one its builds are made for. A tile not stored
+  yet takes the index's version in the schedule at once, so its first build reads a file of the store written for
+  that version (24.3) and needs no patch. A stored tile's version moves only once a patch at least that new is held,
+  and the schedule then builds it again while it stays drawn, with the patch.
+- **The queue.** A wanted tile whose index version is newer than the patch held and any request on its way is asked
+  for, nearest the camera first, at most 32 a second and 16 on their way at once
+  (`quadrature.distant.overlayPerSecond`, `overlayAtOnce`). A request unanswered for 10 s is asked again; after
+  three, the tile is given up on until its index moves. A patch that arrives for a tile no longer wanted, or older
+  than the one held, is dropped.
+- **The merge** (`RunPatch`). A patch's spans replace the tile's runs over their heights, clipped to the tile's,
+  and the tile's runs stand above, below and between them; the strata are joined again after. A build with a patch
+  lays it over the stored tile's kept runs (24.2) when it has them, with no sampling, or over the tile it samples;
+  a later patch may go over runs that hold an earlier one, since it holds every span the earlier one did (25.1:
+  cubes never leave the index, and written columns only gather). A stored tile that holds an older patch than the
+  one held is built again so, four a pass.
+- **On disk.** A tile is written to the store for its schedule version only when the runs hold a patch at least
+  that new, so a file for an overlay version always holds that version's edits. The store's check (24.4) compares
+  only a tile that holds no patch with the preview sampled again.
+- **The settled picture** waits for the overlay too: a tour's capture counts patches still to come for wanted tiles
+  and stored tiles that hold an older patch than the one held, so a view of a build is captured once its patch is
+  drawn.
+- `-Dquadrature.distant.overlay=off` draws the preview alone; `-Dquadrature.overlayLog=true` logs each patch as it
+  arrives and as it is drawn, with the epoch milliseconds, and Cubature's `-Dcubature.farViewLog=true` the
+  server's reductions, patches and index messages the same way.
+
+### 25.4 One path for single player and a dedicated server
+
+The client states the square its rings draw over (its center and `drawnTo`); the server answers with every edited
+level-0 tile in it, clipped to its own reach (`farViewRadius`, 32,768 blocks), and once a second sends each player
+whose square holds tiles whose versions moved a notice of them. Requests and patches follow, all as Cubature's
+messages; the integrated server's stay in the process, so single player takes the same path. The server sends runs
+only: the rest of the picture is sampled from the seed on the client, as before.
+
+### 25.5 Measured, 2026-11-29
+
+Two sessions of the tour `overlay-build-2485331` on one instance and world (seed 2485331, scale 4, 1280 by 720,
+textures still, the overlay's and the far view's logs on), Riven's launch on Cubature's standalone world: a dedicated
+server and its client on one machine. Cubature's far-view branch and this one stand in, Quadrature built against
+that Cubature. The tour looks east from 2 km (-5000.5, 180, 12000.5), flies to the site, fills a 32 by 32 by 160 gold
+tower from Y 40 to 199 at x -3016 to -2985, z 11984 to 12015 with five `fill` commands, and looks from 2 km again.
+Workbench ledger runs 476 and 478, finding `p4-b1-overlay-from-afar`.
+
+| | First session, fresh world | Second session, the same world |
+|---|---|---|
+| The fill's 66 cubes reduced, off the tick | 0.19 to 2.7 ms a cube; 19 buried cubes left out as sealed rock | none (the fills change nothing) |
+| From the fill to the notice at the client | 0.56 s | |
+| To the patches received (8 tiles, levels 0 to 6) | 0.66 s | 0.15 s after the answer at the join |
+| To the stored level-0 tiles drawn with their patches | 0.67 s | |
+| The tile drawn at 2 km (level 3), built with the held patch once wanted | 2.2 s after the player left the site | 52 s after the join, as the first view's tiles arrived |
+| The view from 2 km against the view before the fill (`frames.compare`, profile near) | 0.02% of pixels changed, all on the tower | equal to the first session's after view (0% over the threshold) |
+| `FAR_VIEW` in the server's tick, mean and 95th percentile | 0.012 and 0.008 ms over the minute of the fill; 0.002 and 0.006 ms idle | 0.003 to 0.004 ms |
+
+- **Within a stated time.** A stored tile takes a build within the notice's second and a round trip: 0.67 s here,
+  at most about 1.1 s while the client is near the server. A tile that is wanted only later, as one at 2 km is once
+  the player has left, is drawn with its first build, the patch held already. The second session's first view showed
+  the tower from the index read at the server's start (47 cubes over 2 tiles in 6 ms) and answered at the join.
+- **The tick.** Over the minute of the fill the far view took 14 ms of the server thread in all, about 0.2 ms for
+  each cube copied with its surfaces, almost all in the fill's tick; outside it a few microseconds a tick, the
+  sending of messages. Everything else ran on the far view's worker.
+- **Not run:** single player, whose integrated server answers through the same messages (Workbench's launches are a
+  dedicated server and its client); a large paste; a server under many players. The tile store's folder is named for
+  the server's address, which takes a new port each session, so the second session sampled its tiles again (24.3).
+
+### 25.6 Left
+
+- A tile's version is that of its own footprint, so an edit in a cell beside a tile does not bring the tile's apron
+  up to date until the tile's next patch; the tile's skirts close the side meanwhile.
+- A cube's runs are made again only when it is written: a neighbor that opens it to the sky does not.
+- A cube does not leave the index when it equals generation again.
 
 ## 26. Far shadows from distant tiles: the data form
 
