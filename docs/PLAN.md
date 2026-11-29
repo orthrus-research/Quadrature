@@ -287,6 +287,20 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
 - *P4-B4, built (fixes 1, 3 and 4):* DISTANT 23. Over the arrival's first 75 seconds, windows with a frame at or over
   25 ms fell from 33 to 2 and the worst frame from 121.1 to 65.6 ms, every view unchanged on every pixel. Fix 2,
   filling the table at the join, waits on the preview listing its states.
+- *P4-R2, design written:* DISTANT 26. The height field per tile is confirmed, as a 32-bit word a column (the top, the
+  opaque top and a band of leaves) with columns that are not plain kept exact in a list beside it, read by a shadow
+  ray walked over the field's cells at half resolution. Reserved for P4-V3 at reach 384: 34 MiB of video memory and an
+  estimated 1.2 ms of GPU at 2560 by 1440. The tile store serves it from the runs it keeps and keeps the tile's
+  emitters beside them; emitting runs and emitter records are asked of Riven, and of Cubature's preview interface, by
+  requisition. A sweep carrying a shadow height and horizon angles lie near patents in force and are left to the user.
+  Nothing is built.
+- *P4-B6, built:* Cubature's integration with Distant Horizons is deleted (a
+  requisition, Cubature bc40e5bc and 8923113d): its Mixins and adapters, the server's preview pool, four options, the
+  native feed's tick phase, the world message's preview byte, the build's compile-only input and the lab's traces of
+  it. BASELINE's records with Distant Horizons stay as dated records, and VERIFICATION's `repeat` profile is stated
+  for Quadrature's own distant terrain. What names Distant Horizons in Quadrature is its refusal to start beside it
+  (D29). With that Cubature and this branch standing in, Riven's forest tour captured its 8 views, distant terrain
+  settled at 912 of 912 tiles and no exception in either log (Workbench ledger run 468).
 
 ## Capability and tier work
 
