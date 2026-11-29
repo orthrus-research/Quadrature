@@ -9,6 +9,7 @@ import cc.orthrus.quadrature.core.view.ShadingTargets;
 import cc.orthrus.quadrature.core.lod.FaceRecord;
 import cc.orthrus.quadrature.core.lod.FarEdge;
 import cc.orthrus.quadrature.core.lod.NearCover;
+import cc.orthrus.quadrature.core.lod.OverlayTiles;
 import cc.orthrus.quadrature.core.lod.Travel;
 import cc.orthrus.quadrature.core.lod.Rings;
 import cc.orthrus.quadrature.core.lod.RunTile;
@@ -26,6 +27,8 @@ import cc.orthrus.quadrature.terrain.TerrainHook;
 
 import io.github.opencubicchunks.cubicchunks.api.client.CubeSource;
 import io.github.opencubicchunks.cubicchunks.api.client.ICubeSource;
+import io.github.opencubicchunks.cubicchunks.api.farview.FarPatch;
+import io.github.opencubicchunks.cubicchunks.api.farview.IFarView;
 import io.github.opencubicchunks.cubicchunks.api.worldgen.ICubicTerrainPreview;
 import io.github.opencubicchunks.cubicchunks.core.CubicChunksConfig;
 
@@ -33,6 +36,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
@@ -105,6 +109,19 @@ final class Distant {
     private final Long2ObjectOpenHashMap<Resident> residents = new Long2ObjectOpenHashMap<>();
     /** Tiles handed to the workers, by the ticket of their build. */
     private final Long2LongOpenHashMap inFlight = new Long2LongOpenHashMap();
+    /** The overlay of edits (DISTANT 25): what the server's index gives each tile, the patches held and drawn. */
+    private final OverlayTiles<FarPatch> overlay = new OverlayTiles<>(DistantSettings.OVERLAY_PER_SECOND,
+        DistantSettings.OVERLAY_AT_ONCE, 10_000_000_000L);
+    /** Stored tiles the overlay has had built again, until the new build is stored or the tile goes. */
+    private final LongOpenHashSet overlayRebuilding = new LongOpenHashSet();
+    private final long[] overlayAsk = new long[64];
+    private long farStamp = Long.MIN_VALUE;
+    private boolean farScan = true;
+    private int overlayRoom;
+    private int overlayWaiting;
+    private long overlayDrawn;
+    private long overlayRebuilt;
+    private boolean overlayOffered;
     private final float[] modelView = new float[16];
     private final float[] projection = new float[16];
     private final float[] nearBox = new float[6];
@@ -221,6 +238,20 @@ final class Distant {
     /** The faces each timer's frame drew, and their sum over the samples read, so a report's mean faces is that of the frames timed. */
     private final long[] timerFaces = new long[TIMERS];
     private long gpuFaces;
+    /** Whether each timer's frame drew images, and under {@code detail=alternate} the GPU time of each kind of frame. */
+    private final boolean[] timerImaged = new boolean[TIMERS];
+    /** The water layer's own pair of timestamps a frame, wherever it is drawn, and whether the frame drew it. */
+    private final int[] waterStart = new int[TIMERS];
+    private final int[] waterEnd = new int[TIMERS];
+    private final boolean[] waterTimed = new boolean[TIMERS];
+    private long waterNanos;
+    private long waterSamples;
+    private long imagedNanos;
+    private long imagedSamples;
+    private long imagedFaces;
+    private long flatNanos;
+    private long flatSamples;
+    private long flatFaces;
     private boolean timersMade;
 
     // Counters for the timing log.
@@ -314,6 +345,7 @@ final class Distant {
         takeEnded();
         takeBuilt();
         select();
+        overlayFrame();
         if (travel.awaitsWhole() && whole(viewer)) {
             travel.whole();
             passCaptured = true;
@@ -330,7 +362,12 @@ final class Distant {
             }
             long ticket = schedule.ticket(key);
             inFlight.put(key, ticket);
-            workers.submit(preview, new DistantWorkers.Build(key, ticket, schedule.version(key), key == checkKey, store));
+            boolean fresh = key == checkKey;
+            // The store's check samples the preview alone; any other build takes the overlay's patch held.
+            FarPatch patch = fresh ? null : overlay.patch(key);
+            Resident had = residents.get(key);
+            workers.submit(preview, new DistantWorkers.Build(key, ticket, schedule.version(key), fresh, store, patch,
+                patch == null || had == null ? null : had.runs, overlay.shown(key)));
         }
         materials.refresh();
         list();
@@ -384,6 +421,8 @@ final class Distant {
         readTimer(timer);
         GL33.glQueryCounter(timerStart[timer], GL33.GL_TIMESTAMP);
         timerFaces[timer] = draws.faces();
+        timerImaged[timer] = DistantSettings.imaged(frame);
+        program.images(timerImaged[timer]);
         // Water is drawn apart: into near terrain's water set at its translucent pass, or after this.
         program.layers(DistantProgram.OPAQUE);
         lastDraws = program.draw(draws, arena, materials, modelView, projection, nearBox,
@@ -412,11 +451,13 @@ final class Distant {
         DriverMessageAccess.enter("distant water");
         try {
             program.layers(DistantProgram.WATER_INTO_SET);
+            int timer = waterTimer();
             lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
                 passDaylight, cover,
                 (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
                 imageFade, passFading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
                 joinBand);
+            GL33.glQueryCounter(waterEnd[timer], GL33.GL_TIMESTAMP);
         } catch (RuntimeException failure) {
             DistantHook.sampling(false);
             unsettle();
@@ -484,11 +525,13 @@ final class Distant {
                 // No water set: water is blended over what is drawn here, out of the depth, so that what is
                 // under it stays the bed for whatever reads the depth afterwards.
                 program.layers(DistantProgram.WATER_FORWARD);
+                int timer = waterTimer();
                 lastDraws += program.draw(draws, arena, materials, modelView, projection, nearBox,
                     passDaylight, cover,
                     (float) (cover.firstBlockX() - view.originX()), (float) (cover.firstBlockZ() - view.originZ()),
                     imageFade, fading ? holes : null, bandWidths, LEVELS, shownMasks, squareOrigins, rings.across(),
                     joinBand);
+                GL33.glQueryCounter(waterEnd[timer], GL33.GL_TIMESTAMP);
                 program.layers(DistantProgram.OPAQUE);
             }
             if (captured && DistantSettings.SHADED_IMAGES && DistantHook.shaded()) {
@@ -585,6 +628,10 @@ final class Distant {
         joinApart = 0;
         schedule.reset();
         release();
+        overlay.reset();
+        overlayRebuilding.clear();
+        farStamp = Long.MIN_VALUE;
+        farScan = true;
         selectedX = Long.MIN_VALUE;
         selectedZ = Long.MIN_VALUE;
     }
@@ -703,8 +750,9 @@ final class Distant {
         cubesSettled = source.settled(20);
         boxHere = Travel.around(source.heldBox(), (int) Math.floor(viewer.posX / 16),
             (int) Math.floor(viewer.posY / 16), (int) Math.floor(viewer.posZ / 16));
+        overlayWaiting = overlay.pending(schedule::wanted, key -> residents.containsKey(key) && schedule.drawn(key));
         boolean settled = waitingTiles == 0 && buildingTiles == 0 && keptTiles == 0 && !fadingTiles
-            && nearWaiting == 0 && cubesSettled && boxHere;
+            && nearWaiting == 0 && cubesSettled && boxHere && overlayWaiting == 0;
         settledPasses = settled ? settledPasses + 1 : 0;
         DistantHook.settledPasses(settledPasses);
     }
@@ -723,9 +771,9 @@ final class Distant {
         if (preview == null) {
             return "distant terrain has no terrain preview to draw from";
         }
-        return String.format("tiles still to come %d, being built %d, kept past the rings %d, fading in %s; near terrain "
-                + "cubes waiting %d; cube source %s, held box %s; settled for %d passes", waitingTiles, buildingTiles,
-            keptTiles, fadingTiles ? "yes" : "no", nearWaiting, cubesSettled ? "settled" : "not settled",
+        return String.format("tiles still to come %d, being built %d, kept past the rings %d, fading in %s, overlay "
+                + "patches to come %d; near terrain cubes waiting %d; cube source %s, held box %s; settled for %d passes",
+            waitingTiles, buildingTiles, keptTiles, fadingTiles ? "yes" : "no", overlayWaiting, nearWaiting, cubesSettled ? "settled" : "not settled",
             boxHere ? "around the viewer" : "elsewhere", settledPasses);
     }
 
@@ -736,6 +784,7 @@ final class Distant {
                 inFlight.remove(end.key);
             }
             workers.settled(end.key, end.ticket);
+            overlayRebuilding.remove(end.key);
             if (end.key == checkKey && schedule.ticket(end.key) == end.ticket) {
                 // The check's tile did not come: another is checked.
                 checkKey = -1;
@@ -817,8 +866,10 @@ final class Distant {
                     residents.put(key, resident);
                     schedule.placed(key);
                     tilesPlaced++;
+                    overlayShown(key, tile, old != null);
+                    // The check compares a tile without edits with the preview sampled again.
                     if (tile.fromStore() && storeCheck == STORE_UNCHECKED && TileKey.level(key) == 0
-                        && schedule.rebuild(key)) {
+                        && tile.overlayVersion() == 0 && schedule.rebuild(key)) {
                         // The first finest tile read from disk is sampled again, to check the store.
                         checkKey = key;
                         storeCheck = STORE_CHECKING;
@@ -866,6 +917,95 @@ final class Distant {
         return false;
     }
 
+    /** A tile is stored with the patch its runs hold; a stored tile built again for a patch is counted. */
+    private void overlayShown(long key, BuiltTile tile, boolean again) {
+        long version = tile.overlayVersion();
+        overlay.shown(key, version);
+        if (overlayRebuilding.remove(key)) {
+            overlayRebuilt++;
+        }
+        if (version > 0) {
+            overlayDrawn++;
+            if (DistantSettings.OVERLAY_LOG) {
+                Quadrature.LOGGER.info("Distant overlay: tile level {} at {} {} drawn with patch v{} ({}{}, {} ms to {}, "
+                        + "meshed {} ms) at {} (epoch ms)", TileKey.level(key), TileKey.x(key), TileKey.z(key), version,
+                    again ? "built again" : "built", tile.fromStore() ? ", from the store" : "",
+                    String.format("%.1f", tile.sampleNanos() / 1e6), tile.fromStore() ? "read" : "sample or merge",
+                    String.format("%.1f", tile.meshNanos() / 1e6), System.currentTimeMillis());
+            }
+        }
+    }
+
+    /**
+     * Once a pass, the overlay of edits (DISTANT 25): states the square the rings draw to the server's far view; reads
+     * the index's versions for the selection when they or the selection moved; takes the patches that arrived (one for
+     * a tile no longer wanted is dropped); asks for the next ones, nearest first within the budget; and has a stored
+     * tile drawn with an older patch than the one held built again, four a pass, the schedule's version moved to the
+     * patch's. A tile not stored yet takes the index's version at once, so that its first build reads a file of the
+     * store written for it.
+     */
+    private void overlayFrame() {
+        IFarView far = DistantSettings.OVERLAY ? source.farView() : null;
+        if (far == null || !far.offered()) {
+            if (overlayOffered) {
+                overlayOffered = false;
+                overlay.reset();
+                overlayRebuilding.clear();
+                farStamp = Long.MIN_VALUE;
+            }
+            return;
+        }
+        if (!overlayOffered) {
+            overlayOffered = true;
+            farScan = true;
+            Quadrature.LOGGER.info("Distant terrain: the server offers the overlay of edits; patches are asked for "
+                + "{} a second at most, {} at once.", DistantSettings.OVERLAY_PER_SECOND, DistantSettings.OVERLAY_AT_ONCE);
+        }
+        far.interest((int) ringsCameraX, (int) ringsCameraZ, (int) Math.min(Integer.MAX_VALUE, Math.max(0, drawnTo)));
+        if (far.stamp() != farStamp || farScan) {
+            farStamp = far.stamp();
+            farScan = false;
+            for (int i = 0; i < rings.count(); i++) {
+                long key = rings.tile(i);
+                long version = far.editVersion(TileKey.level(key), TileKey.x(key), TileKey.z(key));
+                overlay.indexed(key, version);
+                if (version > schedule.version(key) && !schedule.drawn(key) && !inFlight.containsKey(key)) {
+                    schedule.changed(key, version);
+                }
+            }
+        }
+        for (FarPatch patch = far.poll(); patch != null; patch = far.poll()) {
+            if (patch.level() >= LEVELS) {
+                continue;
+            }
+            long key = TileKey.of(patch.level(), patch.tileX(), patch.tileZ());
+            boolean kept = overlay.arrived(key, patch.version(), patch, schedule.wanted(key));
+            if (DistantSettings.OVERLAY_LOG) {
+                Quadrature.LOGGER.info("Distant overlay: patch of tile level {} at {} {} v{}, {} cells, {} at {} (epoch ms)",
+                    patch.level(), patch.tileX(), patch.tileZ(), patch.version(), patch.cells(),
+                    kept ? "kept" : "dropped", System.currentTimeMillis());
+            }
+        }
+        int asked = overlay.ask(schedule::wanted, view.originX(), view.originZ(), System.nanoTime(), overlayAsk);
+        for (int i = 0; i < asked; i++) {
+            long key = overlayAsk[i];
+            far.request(TileKey.level(key), TileKey.x(key), TileKey.z(key));
+        }
+        overlayRoom = 4;
+        overlay.stale(key -> {
+            if (overlayRoom <= 0 || !residents.containsKey(key) || !schedule.drawn(key) || inFlight.containsKey(key)
+                || overlayRebuilding.contains(key)) {
+                return;
+            }
+            long held = overlay.held(key);
+            boolean queued = held > schedule.version(key) ? schedule.changed(key, held) : schedule.rebuild(key);
+            if (queued) {
+                overlayRebuilding.add(key);
+                overlayRoom--;
+            }
+        });
+    }
+
     /** Selects the rings again once the camera has moved far enough, and abandons what left them. */
     private void select() {
         long x = Math.floorDiv((long) Math.floor(view.originX()), RESELECT_BLOCKS);
@@ -887,6 +1027,7 @@ final class Distant {
             drawnTo = rings.drawnTo();
         }
         schedule.want(rings);
+        farScan = true;
         for (LongIterator it = inFlight.keySet().iterator(); it.hasNext();) {
             long key = it.nextLong();
             if (!schedule.wanted(key)) {
@@ -920,11 +1061,14 @@ final class Distant {
     private void release() {
         ArrayList<Long> released = schedule.takeReleased();
         for (int i = 0; i < released.size(); i++) {
-            Resident resident = residents.remove(released.get(i).longValue());
+            long key = released.get(i).longValue();
+            Resident resident = residents.remove(key);
             if (resident != null) {
                 arena.free(resident.block, resident.bytes, frame);
                 tilesEvicted++;
             }
+            overlay.forget(key);
+            overlayRebuilding.remove(key);
         }
         released.clear();
     }
@@ -1085,6 +1229,9 @@ final class Distant {
                 schedule.retire(key);
                 arena.free(resident.block, resident.bytes, frame);
                 tilesSpared++;
+                // Built again, with the patch held, if its cover goes.
+                overlay.shown(key, 0);
+                overlayRebuilding.remove(key);
             }
         }
         spared.clear();
@@ -1192,12 +1339,25 @@ final class Distant {
             for (int i = 0; i < TIMERS; i++) {
                 timerStart[i] = GL15.glGenQueries();
                 timerEnd[i] = GL15.glGenQueries();
+                waterStart[i] = GL15.glGenQueries();
+                waterEnd[i] = GL15.glGenQueries();
                 // A query must be issued once before its result can be asked for.
                 GL33.glQueryCounter(timerStart[i], GL33.GL_TIMESTAMP);
                 GL33.glQueryCounter(timerEnd[i], GL33.GL_TIMESTAMP);
+                GL33.glQueryCounter(waterStart[i], GL33.GL_TIMESTAMP);
+                GL33.glQueryCounter(waterEnd[i], GL33.GL_TIMESTAMP);
             }
             return;
         }
+        if (waterTimed[timer] && GL15.glGetQueryObjecti(waterEnd[timer], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            long nanos = GL33.glGetQueryObjecti64(waterEnd[timer], GL15.GL_QUERY_RESULT)
+                - GL33.glGetQueryObjecti64(waterStart[timer], GL15.GL_QUERY_RESULT);
+            if (nanos >= 0) {
+                waterNanos += nanos;
+                waterSamples++;
+            }
+        }
+        waterTimed[timer] = false;
         // The pair about to be reused was issued eight frames ago; its result is ready or is dropped.
         if (GL15.glGetQueryObjecti(timerEnd[timer], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
             long nanos = GL33.glGetQueryObjecti64(timerEnd[timer], GL15.GL_QUERY_RESULT)
@@ -1207,8 +1367,30 @@ final class Distant {
                 gpuSamples++;
                 gpuFaces += timerFaces[timer];
                 mostGpuNanos = Math.max(mostGpuNanos, nanos);
+                if (timerImaged[timer]) {
+                    imagedNanos += nanos;
+                    imagedSamples++;
+                    imagedFaces += timerFaces[timer];
+                } else {
+                    flatNanos += nanos;
+                    flatSamples++;
+                    flatFaces += timerFaces[timer];
+                }
             }
         }
+    }
+
+    /**
+     * Starts this frame's water timer, once the frame's opaque draw has read the pair it reuses; the caller
+     * issues the end. A frame whose opaque draw never ran times no water.
+     */
+    private int waterTimer() {
+        int timer = (int) (frame % TIMERS);
+        if (timersMade) {
+            GL33.glQueryCounter(waterStart[timer], GL33.GL_TIMESTAMP);
+            waterTimed[timer] = true;
+        }
+        return timer;
     }
 
     /** The timing log's lines for distant terrain. */
@@ -1231,6 +1413,17 @@ final class Distant {
             gpuSamples == 0 ? 0.0 : gpuNanos / 1e6 / gpuSamples, mostGpuNanos / 1e6, gpuSamples,
             gpuSamples == 0 ? 0 : gpuFaces / gpuSamples,
             cpuSamples == 0 ? 0.0 : cpuNanos / 1e6 / cpuSamples));
+        line.append(String.format("%n  water: GPU %.3f ms mean (%d samples, its own timer, %s)",
+            waterSamples == 0 ? 0.0 : waterNanos / 1e6 / waterSamples, waterSamples,
+            TerrainHook.writesWaterSet() ? "into near terrain's water set" : "drawn forward"));
+        line.append(String.format("%n  tops with occlusion: %s; level 0's images: %s", DistantSettings.OCCLUDED_TOPS >= LEVELS
+                ? "every level" : DistantSettings.OCCLUDED_TOPS == 0 ? "none" : "levels 0 to " + (DistantSettings.OCCLUDED_TOPS - 1),
+            !DistantSettings.DETAIL ? "off" : !DistantSettings.DETAIL_ALTERNATE ? "on"
+                : String.format("alternate, GPU %.3f ms mean with them (%d samples, %d faces mean), %.3f ms without "
+                    + "(%d samples, %d faces mean)", imagedSamples == 0 ? 0.0 : imagedNanos / 1e6 / imagedSamples,
+                    imagedSamples, imagedSamples == 0 ? 0 : imagedFaces / imagedSamples,
+                    flatSamples == 0 ? 0.0 : flatNanos / 1e6 / flatSamples, flatSamples,
+                    flatSamples == 0 ? 0 : flatFaces / flatSamples)));
         line.append(String.format("%n  forward layers: drawn %s", forwardInWriter ? "in the writer's call, in front of the shading stage"
             : "at the place in front of entities"));
         if (WriterAudit.ENABLED) {
@@ -1296,12 +1489,26 @@ final class Distant {
                 storeCheck == STORE_AGREES ? "agrees" : storeCheck == STORE_DIFFERS ? "differed, files made stale"
                     : storeCheck == STORE_CHECKING ? "a tile is being sampled again" : "not made"));
         }
+        line.append(!overlayOffered ? String.format("%n  overlay of edits: %s", DistantSettings.OVERLAY
+                ? "not offered by the server" : "off")
+            : String.format("%n  overlay of edits: %d tiles known, %d patches asked, %d kept, %d dropped, %d lost, %d on "
+                    + "their way; %d tiles stored with a patch, %d of them built again for one; %d to come",
+                overlay.size(), overlay.requested(), overlay.arrived(), overlay.dropped(), overlay.lost(),
+                overlay.onTheirWay(), overlayDrawn, overlayRebuilt, overlayWaiting));
         line.append(String.format("%n  arena: %d pages, %.1f MiB used of %.0f, %.1f MiB waiting on a fence; "
                 + "materials %d", arena.pages(), arena.usedBytes() / 1048576.0, arena.capacityBytes() / 1048576.0,
             arena.pendingBytes() / 1048576.0, materials.size()));
         gpuNanos = 0;
         gpuSamples = 0;
         gpuFaces = 0;
+        waterNanos = 0;
+        waterSamples = 0;
+        imagedNanos = 0;
+        imagedSamples = 0;
+        imagedFaces = 0;
+        flatNanos = 0;
+        flatSamples = 0;
+        flatFaces = 0;
         mostGpuNanos = 0;
         cpuNanos = 0;
         cpuSamples = 0;

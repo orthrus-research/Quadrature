@@ -48,16 +48,25 @@ final class TierCalibrationTable {
      */
     private static final double[] INDIRECT_MS = {0, 0.527, 3.465 / 4, (4.892 + 12.170) / 2 / 4};
     /**
-     * Distant terrain, the reach group, measured 2026-11-20 (VERIFICATION, distant terrain's cost): over the report
-     * windows of six runs, each its frames' mean faces against their mean time, the forest tour at reach 512 at 1280 by
-     * 720 and 2560 by 1440 and two forest places held at each reach at 1280 by 720, 0.973 ms, 0.928 ms a million faces
-     * and 0.181 ms a million render pixels. The faces each tier's reach
-     * draws once its tiles are stored, the mean of two forest places held about four minutes each, a woodland and a
-     * highland (31 to 55 windows a place and reach): 0.96 and 1.53 million at 256, 1.30 and 2.65 at 384, 1.87 and
-     * 3.76 at 512, 2.21 and 6.39 at 768.
+     * Distant terrain, the group that sets its reach and quality, measured 2026-11-20 (VERIFICATION, distant terrain's
+     * cost): over the report windows of six runs, each its frames' mean faces against their mean time, the forest tour
+     * at reach 512 at 1280 by 720 and 2560 by 1440 and two forest places held at each reach at 1280 by 720, 0.973 ms,
+     * 0.928 ms a million faces and 0.181 ms a million render pixels; its water draw, apart since, takes 0.01 to 0.06 ms
+     * and is inside the line's error. The faces each tier draws once its tiles are stored, with its own reach and tops
+     * (DISTANT 29), the mean of two forest places held about four minutes each, a woodland and a highland, measured
+     * 2026-11-29: 0.92 and 1.38 million on LOW (reach 256, level 0's tops occluded), 1.25 and 2.37 on MEDIUM (384,
+     * level 0's), 1.86 and 3.78 on HIGH (512, every level's), and MAX's (768, every level's) as measured 2026-11-20,
+     * 2.21 and 6.39.
      */
-    private static final double[] DISTANT_FACES_MILLIONS = {1.25, 1.98, 2.82, 4.30};
+    private static final double[] DISTANT_FACES_MILLIONS = {1.152, 1.811, 2.819, 4.30};
     private static final double[] DISTANT_LINE = {0.973, 0.928, 0.181};
+    /**
+     * The GPU memory distant terrain holds at each tier's settings, in MiB: its arena's pages of 64 MiB, counted
+     * whole since the memory tier compares with memory free, at the busier of the two forest places (1, 2, 3 and 4
+     * pages; 27.8, 53.3, 88.7 and 159.7 MiB of them in use), and its material images, 2,048 layers of 16 by 16 with
+     * their smaller levels, 3 MiB (DISTANT 29).
+     */
+    private static final double[] DISTANT_MIB = {64 + 3, 128 + 3, 192 + 3, 256 + 3};
     /** MAX's far shadows: 2,097,152 rays toward a low sun at 256 blocks, 2.59 ms a million; an upper bound. */
     private static final double FAR_SHADOWS_MS = 2.59 * 2.097152;
 
@@ -83,14 +92,15 @@ final class TierCalibrationTable {
             tier(Tier.MAX, false));
         List<List<Cost>> nativeCosts = List.of(tier(Tier.LOW, true), tier(Tier.MEDIUM, true), tier(Tier.HIGH, true),
             tier(Tier.MAX, true));
-        // Near terrain's arenas at the tier's radius, distant terrain's reach, the light's layers with their
-        // scratch, the light scene's lookup and bricks (and for MAX its states within radius 12, sized); the
-        // targets for shading and a stage's own at the render resolution, a history at the output's.
+        // Near terrain's arenas at the tier's radius, distant terrain's arena pages at the tier's settings with its
+        // material images (DISTANT 29: 1, 2, 3 and 4 pages of 64 MiB at the busier forest place, and 3 MiB), the
+        // light's layers with their scratch, the light scene's lookup and bricks (and for MAX its states within radius
+        // 12, sized); the targets for shading and a stage's own at the render resolution, a history at the output's.
         List<Memory> memory = List.of(
-            new Memory(128 + 40 + 32, 30.5, 15.3),
-            new Memory(320 + 80 + 128 + 8.6, 30.5, 15.3),
-            new Memory(448 + 141 + 256 + 15.0, 30.5, 15.3),
-            new Memory(704 + 250 + 256 + 23.1 + 39, 30.5, 15.3));
+            new Memory(128 + DISTANT_MIB[0] + 32, 30.5, 15.3),
+            new Memory(320 + DISTANT_MIB[1] + 128 + 8.6, 30.5, 15.3),
+            new Memory(448 + DISTANT_MIB[2] + 256 + 15.0, 30.5, 15.3),
+            new Memory(704 + DISTANT_MIB[3] + 256 + 23.1 + 39, 30.5, 15.3));
         return new TierCalibration(true, reference, 7.0, 0.15, 0.05, costs, memory, DLSS, nativeCosts);
     }
 

@@ -486,7 +486,7 @@ card's calibration; and memory, by what the driver reports free. Groups that hol
 | `quadrature.tierBench.repeat` | 3 | Runs at each place under `calibrate` |
 | `quadrature.tierBench.heights` | `720,1080,1440,2160` | Heights calibrated at, at the window's aspect |
 | `quadrature.tierBench.stillFrames` | 240 | Frames the view holds still before a run |
-| `quadrature.tier.<group>` | unset | The player's tier for a group: `renderScale`, `nearTerrain`, `distantReach`, `lightDepth`, `shadowFilter`, `ambientOcclusion`, `indirectLight`, `fogAndClouds` |
+| `quadrature.tier.<group>` | unset | The player's tier for a group: `renderScale`, `nearTerrain`, `distantTerrain`, `lightDepth`, `shadowFilter`, `ambientOcclusion`, `indirectLight`, `fogAndClouds` |
 | `quadrature.tier.memoryLimitMiB` | unset | An enforced memory budget for a test |
 
 **Entry points.** `platform/TierBench.java`; package-private `platform/BandwidthKernel.java`,
@@ -556,7 +556,8 @@ covers. It replaces Distant Horizons, which stops loading where installed (D29).
 | `quadrature.distant.shaded` | `off` | `on` also draws the opaque layers into the shading targets; needs `quadrature.gbuffer` |
 | `quadrature.distant.shaded.leaves` | `far` | `plain` writes the leaves' own albedo to the targets |
 | `quadrature.distant.joinFade` | `off` | `on` fades distant terrain in across near terrain's band; needs `quadrature.terrain.fade` |
-| `quadrature.distant.detail` | `images` | Level 0's faces show their materials' images near the join; `flat` flat colors |
+| `quadrature.distant.occludedTops` | 7 | Levels, from level 0, whose tops are meshed with occlusion; coarser levels' tops carry none. A tier sets it |
+| `quadrature.distant.detail` | `images` | Level 0's faces show their materials' images near the join; `flat` flat colors; `alternate` both, by frames, timed apart |
 | `quadrature.distant.detailStart`, `.detailEnd` | 224; 352 | Where images are whole, and where flat color begins |
 | `quadrature.distant.materialsAFrame` | 32 | New materials colored a frame at most (section 10) |
 | `quadrature.distant.debug` | unset | `box`, `level` or `join`: debug views |

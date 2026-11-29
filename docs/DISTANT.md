@@ -145,9 +145,9 @@ five warm passes with the write into a native buffer, while seven other threads 
 
 ## 6. Open
 
-- **Occlusion on tops.** It costs 6 to 26% more faces. The alternatives are to leave it off
-  tops at coarse levels, where a cell is wider than the effect, or to compute it in the
-  fragment stage from the tile's heights. To be decided against frames.
+- **Occlusion on tops.** It costs 6 to 26% more faces. The tiers set it (section 29): level 0's
+  tops always carry it, coarser levels' on HIGH and MAX only. Computing it in the fragment stage
+  from the tile's heights would keep it at no faces.
 - **A side face's light and occlusion** are taken at its ends; a tall face under a canopy
   is lit as its top is. Splitting a face where light changes would cost faces.
 - **The record's bits** are as the design proposed; the sprite texture array and the
@@ -2421,7 +2421,7 @@ Step 5 waits on the shader thread's water pass.
 Work order P4-R1, for services S2 and S3 ([PLAN.md](PLAN.md)). Distant tiles are sampled from the terrain
 preview, which is a pure function of the seed and the world's definitions; terrain that differs from it is not seen
 from afar. This section says what counts as different, where it is recorded, how it reaches a client, how a tile
-takes it in, and what it costs. Nothing here is built.
+takes it in, and what it costs. It is built as section 25 describes; where the build differs, this section says so.
 
 ### 22.1 What exists, 2026-11-25
 
@@ -2452,22 +2452,25 @@ Quadrature's.
 
 A cube is **edited** when a block in it changes after the cube is fully populated, by any cause: a player, a
 machine, an explosion, a command, another mod. Generation, population and light do not count, nor do entities or
-block entities' own data. The mark is a bit of the cube's record, written with it, never cleared by saving. It is
-cleared only where the server establishes that the cube equals generation again (a later refinement; not needed for
-S2).
+block entities' own data. Built, the mark is the edit version Cubature's change bus keeps with each cube
+(`editVersion`, saved with it), and the changes come from the bus's `edits()` filter, which also leaves out a cube's
+settling window after population. A cube does not leave the index when it equals generation again (a later
+refinement; not needed for S2).
 
-Beside the bit, each region file keeps an **index of its edited cubes** with a version for each, so the server can
-answer "what is edited here, and since when" without reading cubes. The version is the world time of the last
-change. Edits outside a fully populated cube, which generation will overwrite, are not marked.
+Beside the mark, the server keeps an **index of edited cubes** with a version for each, so it can answer "what is
+edited here, and since when" without reading cubes. Built, it is one file for each dimension, not a part of each
+region file, and the version is the change bus's counter, which only grows, not the world time. Edits outside a
+fully populated cube, which generation will overwrite, are not marked.
 
 ### 22.3 Runs of an edited cube
 
 The server reduces an edited cube to the preview's vocabulary: for each of its 16 by 16 columns, the runs of its
-16-block span (a top, a block state, a kind), the same calls a preview sampler makes. The reduction is cached beside
-the index, so a join or a far request reads no cube.
+16-block span (a top and a block state; the client gives the kind), the same calls a preview sampler makes. The
+reduction is made when the cube is written and kept in the index, so a join or a far request reads no cube.
 
 A reduction applies the exposure rule before it is sent (`RunMesher`'s rule, run on the server): space counts only
-where it is reachable from the open sky or the tile's sides. A sealed room is sent as rock. So a buried base is not
+where it is reachable from the open sky. Built, the open sky is read from the opacity height map of the cube's
+column and of the columns beside it (25.1), in place of a tile's top and sides. A sealed room is sent as rock. So a buried base is not
 shown to every client of the server, which is also the multiplayer answer to who may see what (22.7).
 
 ### 22.4 How it reaches a client
@@ -2497,8 +2500,9 @@ blocks; at a coarser level the cell's span is the union of the edited cubes' spa
 
 Reducing a cell wider than a block needs a rule for which block stands for the cell. The preview's footprint rule is
 Riven's own; the overlay's is Cubature's server code and must give the same answer where an edited cell meets an
-unedited one, or the seam shows. **Open:** take Riven's rule through the preview interface (a call that reduces
-given columns as the sampler would), or define one rule both use. This is the one question P4-B1 must answer first.
+unedited one, or the seam shows. **Answered (P4-B1, 25.2):** one rule of Cubature's, which asks nothing of the
+generator: in each cube layer of a cell, the written column nearest the cell's middle, which is the column the preview
+is sampled at, stands for the cell.
 
 Tiles are kept, not sampled again: a collapsed `RunTile` is small (2.7 to 4.6 runs a column, section 1) and is kept
 in memory beside each resident tile, and on disk with the store of S4. A patch splits runs at the span's ends,
@@ -2509,11 +2513,11 @@ match the index's.
 
 ### 22.6 Cost
 
-- **Server tick.** Marking is a bit and an index entry per changed cube, done at the change. Reduction runs off the
-  tick on a cube copy: 4,096 cells and the exposure walk, estimated at tens of microseconds a cube (near terrain
-  meshes a cube in about 1 ms with block models). Patches at coarse levels reduce cached runs, not cubes. To be
-  measured in P4-B1 against Distant Horizons' server feed on the same server, which feeds whole loaded columns
-  (Cubature's `DISTANT-HORIZONS.md`).
+- **Server tick.** Marking is a version and an index entry per changed cube, done at the change. Reduction runs off
+  the tick on a cube copy: 4,096 cells and the exposure walk, estimated at tens of microseconds a cube (near terrain
+  meshes a cube in about 1 ms with block models). Patches at coarse levels reduce cached runs, not cubes. Measured on
+  Quadrature's own runs: the tick phase `FAR_VIEW` against the rest of the same server's tick, and the overlay on
+  against off on one instance and world (25.5).
 - **Bandwidth.** An untouched world sends nothing but empty index answers. A patch is at most 64 by 64 cells of a few
   runs each, a few kilobytes compressed; a client's ring of about 900 tiles over a large build is bounded by the tiles
   that hold edits, not by the number of edited cubes.
@@ -2528,10 +2532,11 @@ generation, as today.
 
 ### 22.8 What Cubature must add
 
-Written as a requisition for the user to take to Cubature: the edited bit and its index (22.2), the cached
-reduction with the exposure rule (22.3), the index and patch messages and the change notices (22.4), and a client
-call through which Quadrature receives patches in the preview's run vocabulary. Quadrature adds per-tile versions,
-kept run tiles, the merge and the request queue (22.5).
+Written as a requisition to Cubature: the edited mark and its index (22.2), the cached reduction with the exposure
+rule (22.3), the index and patch messages and the change notices (22.4), and a client call through which Quadrature
+receives patches in the preview's run vocabulary. Built in Cubature as the far-view stream, milestone 3 of its change
+bus (its `CHANGE-BUS.md`). Quadrature adds per-tile versions, kept run tiles, the merge and the request queue (22.5,
+25.3).
 
 ## 23. Fill spikes, measured
 
@@ -2581,8 +2586,8 @@ logged then. Client ticks were 0.1 ms.
    does not reallocate it.
 4. Bound `refresh` to a number of new states a frame, the rest the next frame, should states still arrive late.
 
-P4-V1 is done when the 99th percentile on arrival is under the bar from Distant Horizons' run (P4-V3). The entity
-passes' walk over loaded cubes is a steady cost, not a spike, and is left to near terrain.
+P4-V1 is done when the 99th percentile on arrival is under S8's bar, set from Quadrature's own runs with distant terrain
+off (section 27). The entity passes' walk over loaded cubes is a steady cost, not a spike, and is left to near terrain.
 
 **Built (P4-B4, 2026-11-25): fixes 1, 3 and 4.** Each new material's two images are written with all five levels,
 the smaller ones box means made on the CPU (`MaterialTable.halve`); `glGenerateTextureMipmap` is gone. The table's
@@ -2722,6 +2727,126 @@ ledger runs 472 and 473, finding `tile-store-first-picture`.
 - **Cost.** Writing a tile took 1.95 ms on a pool thread and reading one 1.09 ms, meshing 1 ms either way. The 1,444
   tiles of the cold session took 12.6 MiB on disk, about 9 KiB a tile. The kept runs took 78.4 MiB of heap beside 912
   stored tiles.
+
+## 25. The overlay, built
+
+Work order P4-B1, services S2 and S3 ([PLAN.md](PLAN.md)), built from the design of section 22: the server's side
+in Cubature, as the far-view stream of its change bus (milestone 3 of its `CHANGE-BUS.md`), and the client's side
+in distant terrain.
+
+### 25.1 The server
+
+- **What is edited.** Cubature's change bus journals every block change in a fully populated cube outside
+  generation, population and the settling window after population, one change per cube per tick, each with the
+  next version of a counter saved with the world. The far view subscribes to it with the `edits()` filter.
+- **At the change, on the server thread,** it copies the cube's blocks and the surfaces of the cube's 18 by 18
+  block columns: one above the highest block of any opacity, read from the loaded columns' opacity height maps. The
+  copy goes to the far view's one worker thread, which does everything else.
+- **The runs.** The worker reduces the copy to the preview's vocabulary: for each of the 256 columns, the runs of
+  its 16 blocks, each a top and a block state.
+- **The exposure rule.** Space is a block whose material is not opaque (air, plants, leaves, glass, liquids). A
+  stretch of space counts when part of it lies above its column's surface, when it lies on a side of the cube and
+  part of it lies above the surface of the column beyond, or when it overlaps in height a stretch beside it that
+  counts. Space that does not count takes the opaque state under it, or over it, or stone. So a sealed room or a
+  mine is sent as the rock around it, and a window or an open door lets the sky into a house. It is `RunMesher`'s
+  exposure rule with the open sky read from the height map in place of a tile's top and sides.
+- **The index.** Each edited cube keeps its latest version, the block columns its edits wrote (each written 4x4x4
+  sub-block of the change's mask marks its 4 by 4 columns, joined over every change) and its runs, by level-0 tile
+  (64 by 64 blocks) with the highest version in each. A cube joins at its first edit unless its runs are all opaque
+  and every surface over it and around it lies above its top, where generation shows the same; once in, it stays.
+  The index is written with the world to one file for each dimension.
+
+### 25.2 The footprint rule
+
+The open question of 22.5 is answered with one rule, Cubature's, which asks nothing of the generator. A patch holds,
+for each cell of the tile and its apron and each cube layer where an edited cube's written columns fall in the cell's
+footprint, that cube's 16 blocks as runs; elsewhere the preview stands. In such a layer one block column stands for
+the cell: of the written columns in the footprint, the one nearest the cell's middle, ties to the lower z and then
+the lower x.
+
+- The middle is the column distant terrain samples the preview at for the cell (`cell / 2` from its corner on each
+  axis, `DistantWorkers`). Where an edit covers it, the cell takes that very column's blocks, so it meets the
+  preview's cells beside it as generation meets them, and no seam is made by the rule.
+- Where an edit misses the middle it still shows, standing for the whole cell, as a preview cell stands for features
+  smaller than it. A structure therefore grows by up to a cell at its edges, at the coarse levels only where it is
+  smaller than a cell.
+- At one block a cell is its column. The preview's own rule for features smaller than a cell (Riven's stand canopy)
+  stays the generator's; a patched cell shows its column's real blocks instead, which is a difference of a few blocks
+  where the edited cube holds trees.
+
+### 25.3 The client
+
+- **Versions.** `OverlayTiles` keeps, for each wanted tile, the index's version (the highest of the level-0 tiles
+  under it, as Cubature's client keeps them for every level), the version of the patch held and the version the
+  stored tile holds; the schedule's version of the tile (24.1) is the one its builds are made for. A tile not stored
+  yet takes the index's version in the schedule at once, so its first build reads a file of the store written for
+  that version (24.3) and needs no patch. A stored tile's version moves only once a patch at least that new is held,
+  and the schedule then builds it again while it stays drawn, with the patch.
+- **The queue.** A wanted tile whose index version is newer than the patch held and any request on its way is asked
+  for, nearest the camera first, at most 32 a second and 16 on their way at once
+  (`quadrature.distant.overlayPerSecond`, `overlayAtOnce`). A request unanswered for 10 s is asked again; after
+  three, the tile is given up on until its index moves. A patch that arrives for a tile no longer wanted, or older
+  than the one held, is dropped.
+- **The merge** (`RunPatch`). A patch's spans replace the tile's runs over their heights, clipped to the tile's,
+  and the tile's runs stand above, below and between them; the strata are joined again after. A build with a patch
+  lays it over the stored tile's kept runs (24.2) when it has them, with no sampling, or over the tile it samples;
+  a later patch may go over runs that hold an earlier one, since it holds every span the earlier one did (25.1:
+  cubes never leave the index, and written columns only gather). A stored tile that holds an older patch than the
+  one held is built again so, four a pass.
+- **On disk.** A tile is written to the store for its schedule version only when the runs hold a patch at least
+  that new, so a file for an overlay version always holds that version's edits. The store's check (24.4) compares
+  only a tile that holds no patch with the preview sampled again.
+- **The settled picture** waits for the overlay too: a tour's capture counts patches still to come for wanted tiles
+  and stored tiles that hold an older patch than the one held, so a view of a build is captured once its patch is
+  drawn.
+- `-Dquadrature.distant.overlay=off` draws the preview alone; `-Dquadrature.overlayLog=true` logs each patch as it
+  arrives and as it is drawn, with the epoch milliseconds, and Cubature's `-Dcubature.farViewLog=true` the
+  server's reductions, patches and index messages the same way.
+
+### 25.4 One path for single player and a dedicated server
+
+The client states the square its rings draw over (its center and `drawnTo`); the server answers with every edited
+level-0 tile in it, clipped to its own reach (`farViewRadius`, 32,768 blocks), and once a second sends each player
+whose square holds tiles whose versions moved a notice of them. Requests and patches follow, all as Cubature's
+messages; the integrated server's stay in the process, so single player takes the same path. The server sends runs
+only: the rest of the picture is sampled from the seed on the client, as before.
+
+### 25.5 Measured, 2026-11-29
+
+Two sessions of the tour `overlay-build-2485331` on one instance and world (seed 2485331, scale 4, 1280 by 720,
+textures still, the overlay's and the far view's logs on), Riven's launch on Cubature's standalone world: a dedicated
+server and its client on one machine. Cubature's far-view branch and this one stand in, Quadrature built against
+that Cubature. The tour looks east from 2 km (-5000.5, 180, 12000.5), flies to the site, fills a 32 by 32 by 160 gold
+tower from Y 40 to 199 at x -3016 to -2985, z 11984 to 12015 with five `fill` commands, and looks from 2 km again.
+Workbench ledger runs 476 and 478, finding `p4-b1-overlay-from-afar`.
+
+| | First session, fresh world | Second session, the same world |
+|---|---|---|
+| The fill's 66 cubes reduced, off the tick | 0.19 to 2.7 ms a cube; 19 buried cubes left out as sealed rock | none (the fills change nothing) |
+| From the fill to the notice at the client | 0.56 s | |
+| To the patches received (8 tiles, levels 0 to 6) | 0.66 s | 0.15 s after the answer at the join |
+| To the stored level-0 tiles drawn with their patches | 0.67 s | |
+| The tile drawn at 2 km (level 3), built with the held patch once wanted | 2.2 s after the player left the site | 52 s after the join, as the first view's tiles arrived |
+| The view from 2 km against the view before the fill (`frames.compare`, profile near) | 0.02% of pixels changed, all on the tower | equal to the first session's after view (0% over the threshold) |
+| `FAR_VIEW` in the server's tick, mean and 95th percentile | 0.012 and 0.008 ms over the minute of the fill; 0.002 and 0.006 ms idle | 0.003 to 0.004 ms |
+
+- **Within a stated time.** A stored tile takes a build within the notice's second and a round trip: 0.67 s here,
+  at most about 1.1 s while the client is near the server. A tile that is wanted only later, as one at 2 km is once
+  the player has left, is drawn with its first build, the patch held already. The second session's first view showed
+  the tower from the index read at the server's start (47 cubes over 2 tiles in 6 ms) and answered at the join.
+- **The tick.** Over the minute of the fill the far view took 14 ms of the server thread in all, about 0.2 ms for
+  each cube copied with its surfaces, almost all in the fill's tick; outside it a few microseconds a tick, the
+  sending of messages. Everything else ran on the far view's worker.
+- **Not run:** single player, whose integrated server answers through the same messages (Workbench's launches are a
+  dedicated server and its client); a large paste; a server under many players. The tile store's folder is named for
+  the server's address, which takes a new port each session, so the second session sampled its tiles again (24.3).
+
+### 25.6 Left
+
+- A tile's version is that of its own footprint, so an edit in a cell beside a tile does not bring the tile's apron
+  up to date until the tile's next patch; the tile's skirts close the side meanwhile.
+- A cube's runs are made again only when it is written: a neighbor that opens it to the sky does not.
+- A cube does not leave the index when it equals generation again.
 
 ## 26. Far shadows from distant tiles: the data form
 
@@ -2963,3 +3088,267 @@ Patents page with its claims as text; statuses are that page's on that day.
 
 No PROVENANCE record is added: nothing is built. The walk's record, citing Amanatides and Woo and the height-field
 sources above, is added with its code in Phase 5.
+
+## 27. Cost runs: distant terrain on against off
+
+Work order P4-V3, services S8 and S9 ([PLAN.md](PLAN.md)). Distant terrain is measured against the same instance, world
+and workload with it off, on the RTX 3060 in Workbench sessions, 2026-11-28 and 29.
+
+### 27.1 How it was run
+
+- **The workload** is the baseline flight of [BASELINE.md](BASELINE.md) (`cube-flight-lifecycle-v3`, the lab's
+  capture driver in its lifecycle mode): a full view loaded at seed 8675309, scale 1, then 60 s of creative flight at
+  16 blocks a second, 30 s held still, a save and a purge. View distance 12, a window of 1280 by 720, the forward path
+  (no targets, the shaded path off), distant terrain at its default reach (ring 0 to 384 blocks, seven levels, 912
+  tiles wanted), the tile store on. Every session runs on a fresh copy of one instance with a fresh world, so the
+  store starts empty and every run is a first join.
+- **On and off.** The launch member sets `-Dquadrature.distant=own`; an off run adds `-Dquadrature.distant=off` after
+  it. The driver passes a session's own JVM options to the JVMs it measures since Riven 9ca5083.
+- **What is read.** Frame intervals and the client thread's render work per frame from the lab's observer, every frame;
+  distant terrain's own GPU timer and tile counts from its log (on runs only: with it off nothing of it is made); the
+  card's power state, clocks, utilization and memory in use from `nvidia-smi` twice a second beside each session; in
+  the uncapped runs the live heap from ZGC's marking (`-Xlog:gc*`, a major collection every 5 s with
+  `-XX:ZCollectionInterval=5`, the live young and old figures summed).
+- **Two forms.** At the baseline's cap of 120 frames a second, which is what a player at the cap sees; and uncapped
+  (`maxFps` 260), where the card stays at its top state in both conditions and the frame time shows the cost the cap
+  hides.
+- **Builds.** Quadrature d3ceeef, then 12b2043 (the tile store of section 24 and distant water in the water set). The
+  overlay of edits (section 25) is not measured: it builds against a Cubature that is not yet in the Set.
+- **Arrival** is the join and the fill: the full-view scenario and the flight. Tiles stored reach 704 of 914 by the end
+  of the flight and 836 of 912 by the end of the hold.
+
+**The card was shared and its readings moved.** Desktop programs held the card throughout (`nvidia-smi` lists a
+browser, a chat client, a game launcher and others in the process list logged once a minute from the 12b2043 uncapped
+runs on; the power state, clocks and memory in use were sampled for every session). Its memory in use before a launch
+fell from 3,968 MiB to 1,614 MiB over the night as programs closed, and with it distant terrain's GPU timer at the
+held view, 1.75 to 1.83 million faces, from 3.50 to 2.30 ms uncapped at the same clock. Two runs of one condition are
+taken to agree when their flight median, flight 99th percentile and held median are within 15% of each other or 0.4
+ms. The 12b2043 uncapped runs agree (on: 1.46 and 1.62 ms, 3.64 and 3.78, 2.80 and 2.80; off: 1.08 and 1.07, 2.45 and
+2.61, 0.73 and 0.73) and S8's bar rests on them. The d3ceeef uncapped pair ran on the busy desktop, does not agree
+with them and is recorded only. Three sessions were refused by the driver's guard against Java processes of other work
+on the machine and are not evidence.
+
+### 27.2 Frame time
+
+At the cap (Workbench ledger runs 486 to 488, 491 and 492):
+
+| Baseline flight, 120 frames a second | On, d3ceeef | On, 12b2043 | Off, d3ceeef | Off, d3ceeef | Off, 12b2043 |
+|---|---|---|---|---|---|
+| Flight, median | 8.34 ms | 8.33 ms | 8.33 ms | 8.33 ms | 8.33 ms |
+| Flight, 99th percentile | 18.99 ms | 19.33 ms | 20.41 ms | 19.79 ms | 18.71 ms |
+| Arrival, 99th percentile | 18.57 ms | 19.30 ms | 19.76 ms | 19.50 ms | 18.71 ms |
+| Arrival, frames at or over 25 ms; over 50 | 42; 1 | 59; 2 | 43; 1 | 57; 0 | 52; 0 |
+| Flight, windows of 120 frames holding one at or over 25 ms | 32 of 60 | 52 of 59 | 34 of 59 | 45 of 59 | 49 of 59 |
+| Held view, 99th percentile | 9.75 ms | 10.04 ms | 9.77 ms | 9.78 ms | 9.71 ms |
+| Render work on the client thread, flight median | 2.34 ms | 2.33 ms | 1.60 ms | 1.47 ms | 1.51 ms |
+| GPU utilization, flight mean | 80% | 76% | 64% | 63% | 29% |
+| Graphics clock, flight median | 937 MHz | 1,050 MHz | 780 MHz | 780 MHz | 585 MHz |
+| Distant terrain's GPU timer at the held view | 5.74 ms | 5.24 ms | | | |
+
+- **At the cap distant terrain adds nothing a player sees.** The median is the cap in every run. The 99th percentiles of
+  the flight and of the arrival with it on lie inside the off runs' own spread (18.71 to 20.41 ms), and so do the frames
+  at or over 25 ms.
+- **Not at equal power states.** Off, the card idles down (P3 and P5, 585 to 780 MHz) for much of the flight; on, it
+  stays at P0 but below its top clock, which is why the same work reads 5.2 to 5.7 ms on distant terrain's timer here
+  and 2.3 ms uncapped. These runs say what a capped player sees, not what distant terrain costs.
+
+Uncapped, 12b2043 (ledger runs 495, 496, 500 and 501), the card at P0 in both conditions:
+
+| Baseline flight, uncapped | On | On | Off | Off | Added, means |
+|---|---|---|---|---|---|
+| Flight, median | 1.46 ms | 1.62 ms | 1.08 ms | 1.07 ms | +0.47 ms |
+| Flight, mean | 1.74 ms | 1.81 ms | 1.19 ms | 1.18 ms | +0.59 ms |
+| Flight, 99th percentile | 3.64 ms | 3.78 ms | 2.45 ms | 2.61 ms | +1.18 ms |
+| Arrival, 99th percentile | 3.46 ms | 3.55 ms | 2.54 ms | 3.09 ms | +0.69 ms |
+| Arrival, frames at or over 25 ms; worst | 24; 38.8 ms | 32; 41.5 ms | 8; 33.1 ms | 18; 33.2 ms | +15 |
+| Held view, median | 2.80 ms | 2.80 ms | 0.73 ms | 0.73 ms | +2.07 ms |
+| Held view, 99th percentile | 3.77 ms | 3.30 ms | 1.15 ms | 1.49 ms | +2.22 ms |
+| Render work, flight median | 1.24 ms | 1.26 ms | 0.93 ms | 0.93 ms | +0.32 ms |
+| Distant terrain's GPU timer at the held view | 2.35 ms | 2.30 ms | | | |
+
+- **The held view is where the cost is.** With every tile it wants stored and 1.75 million faces drawn, distant terrain
+  takes 2.3 ms of GPU, which is the frame's added time: the card is busy all the time on and two thirds of it off.
+- **In flight** the added median is half a millisecond: tiles arrive behind the player and fewer are drawn.
+- **The d3ceeef pair** (ledger runs 489 and 490, on the busy desktop) read +0.79 ms on the flight's median, +3.82 on
+  its 99th percentile and +3.75 ms on the held view's median, distant terrain's timer at 3.50 ms.
+
+### 27.3 Spikes while tiles fill
+
+- **The long frames of the flight are the flight's.** At the cap, windows holding a frame at or over 25 ms are as many
+  off as on; uncapped, distant terrain adds about fifteen such frames to an arrival of 50,000 to 68,000 frames, none
+  at or over 50 ms, the worst 41.5 ms against 33.2 off.
+- **They do not follow new materials** (section 23). On the 12b2043 runs the largest bursts of new materials, 168
+  and 173 in the first five seconds of tiles, came with no frame at or over 25 ms. Uncapped, 20 of the long frames
+  fell in the 8 five-second spans that met new materials and 10 in the 4 that met none; at the cap, 27 in 8 and 29 in
+  7. The bound of 32 materials a frame (P4-B4) holds them. Materials met reach 281.
+- **Fix 2** of section 23, filling the material table at the join, is not needed for S8's bar on this flight. It still
+  needs the preview to list the states it can emit.
+- **The store.** Tiles are written to disk on the build threads (`DistantWorkers`), 1.78 to 2.23 ms a tile, 1,131 to
+  1,154 tiles a run; storing on the client thread takes at most 0.07 ms a frame.
+
+### 27.4 Memory
+
+| | Distant terrain adds | Against |
+|---|---|---|
+| Video memory it allocates | 67 MiB: one arena page of 64 MiB (48.9 to 49.1 MiB used by about 840 tiles), the material images (2,048 layers of 16 by 16 with every level, 2.7 MiB), the material and tint buffers and the frame's command lists (under 1 MiB) | Distant terrain's line of 512 MiB on an 8 GiB card (ARCHITECTURE 12), with room for 8 pages |
+| The card's memory in use, peak less the level before launch | +73 MiB: 345 to 347 MiB on in five runs, 235 to 297 off in five (median 273) | A cross-check only: the desktop's use moved between sessions, by 270 MiB within one off run, which is left out |
+| Far shadows' reserve (section 26.6), at reach 384 | 34 MiB | |
+| Live heap, held view (12b2043, uncapped) | +232 MiB: 920 and 916 MiB on, 686 and 687 off | Quadrature's provisional heap line of 256 MiB (ARCHITECTURE 12) |
+| Live heap, flight | +177 MiB: 949 and 932 on, 764 and 762 off | |
+| Of it, the runs kept beside stored tiles (section 24.2) | 72.8 and 73.1 MiB beside 838 and 840 tiles, about 89 KiB a tile | |
+
+- **Video memory fits with room.** With far shadows' reserve distant terrain holds about 101 MiB at reach 384, a fifth
+  of its line; the card's whole use with it on stayed under 4.4 GiB.
+- **The heap is the tight figure.** Distant terrain alone takes 232 MiB of the 256 the provisional line gives all of
+  Quadrature, at reach 384 and about 840 tiles. Kept runs and stored tiles grow with the tiles: at reach 512's
+  1,400 tiles the same rate gives about 390 MiB. The line is provisional and is to be revised against the 8 GiB heap
+  floor; d3ceeef, without kept runs, added 155 MiB at the held view.
+- **Allocation.** On, the collector ran 26 cycles in the 60 s of flight against 4 off (7.4 s of concurrent work
+  against 0.4 s), while the preview pool sampled tiles; no pause reached the frame tail.
+
+### 27.5 S8's bar
+
+Set from these runs, 2026-11-29, for this configuration only: the baseline flight at 1280 by 720 on the RTX 3060, the
+forward path, reach 384, Quadrature 12b2043. Each bar is the larger of the two pairs' added figures, rounded up:
+
+| Against the same run with distant terrain off | Bar | Measured |
+|---|---|---|
+| At the cap: the median frame time | Nothing added | Nothing |
+| At the cap: the flight's and the arrival's 99th percentile | Within the off runs' own spread, at most +1.0 ms | -1.4 to +0.6 ms |
+| Uncapped: the flight's median | +0.6 ms | +0.38 and +0.55 ms |
+| Uncapped: the flight's 99th percentile | +1.5 ms | +1.19 and +1.17 ms |
+| Uncapped: the arrival's 99th percentile | +1.0 ms | +0.92 and +0.46 ms |
+| Uncapped: the held view's median | +2.5 ms | +2.07 and +2.07 ms |
+| Frames at or over 50 ms on arrival | None that the off run lacks | None |
+
+Far shadows' rays (section 26.6, an estimate of 1.2 ms at 2560 by 1440) are not in it: at this output they come to
+about 0.3 ms, added to the held view's bar when they are built and measured. The bar rests on two runs of each
+condition, uncapped, on a card the desktop shared; it is to be measured again on a quiet desktop and at the outputs of
+the tier benchmark (S10) before a tier is held to it.
+
+**P4-V1 and P4-B4 against it.** The 99th percentile on arrival is under the bar: +0.69 ms uncapped (+0.92 and +0.46 by
+pair) against 1.0, and no worse than off at the cap. Section 23's fixes 1, 3 and 4 meet it; fix 2 is not needed for it.
+## 29. Settings and tiers
+
+Work order P4-B5, service S10. The tier benchmark (ARCHITECTURE 12.1.1) sets distant terrain's reach and its quality
+from the tier it chooses for the group, as it sets every other built group's settings, on the first-launch path. The
+group holds memory, so it takes the lower of the speed and memory tiers (D22).
+
+### 29.1 What a tier sets
+
+| Tier | Ring 0's reach, blocks | The view it gives | Tops meshed with occlusion | Faces drawn, the two forest places | Arena held |
+|---|---|---|---|---|---|
+| LOW | 256 | 16.4 km | Level 0 | 0.92 and 1.38 million | 1 page, 64 MiB (28 MiB used) |
+| MEDIUM | 384 | 24.6 km | Level 0 | 1.25 and 2.37 million | 2 pages, 128 MiB (53 MiB used) |
+| HIGH | 512 | 32.8 km | Every level | 1.86 and 3.78 million | 3 pages, 192 MiB (89 MiB used) |
+| MAX | 768 | 49.2 km | Every level | 2.19 and 6.41 million | 4 pages, 256 MiB (160 MiB used) |
+
+- **The reach** is `quadrature.distant.reach`, as before. **The tops** are `quadrature.distant.occludedTops`, the
+  number of levels from level 0 whose top faces carry occlusion (1 on LOW and MEDIUM, 7 on HIGH and MAX). A coarser
+  level's tops then carry none and join along both axes (`RunMesher.topOcclusion`), which takes faces off where a cell
+  is wider than the effect (section 6). Side faces keep their occlusion on every tier. Level 0, which meets near
+  terrain, keeps it on every tier.
+- **The same on every tier**, and why:
+  - *Level 0's images near the join.* Timed by alternate frames within one session (`quadrature.distant.detail=alternate`,
+    about 15,500 frames of each kind a place), they cost 0.01 to 0.02 ms: 6.180 against 6.194 ms at the woodland and
+    7.425 against 7.415 ms at the highland. Nothing is saved by leaving them off.
+  - *The crossfade, fill tiles and arrival* (sections 14, 18 and 19). They are S5, no popping, hole or wall, which
+    every tier keeps.
+  - *Water* (section 21). Its own timer reads 0.01 to 0.06 ms a frame, into the water set, inside the line's error.
+  - *The budgets on the client thread*: new materials a frame (`materialsAFrame`, 32, section 23), storing at most
+    1 ms a frame, and the build threads, which are Cubature's preview pool. They bound CPU time on the client thread or
+    on the pool, which the benchmark does not measure; a slower GPU gains nothing from smaller ones.
+- The settings come from `core.tier.TierSettings`; the player's tier for the group is `quadrature.tier.distantTerrain`
+  or an `override distantTerrain` line, and a stored `override distantReach` line, the group's key while it set the
+  reach alone, still names it.
+
+### 29.2 Measured, 2026-11-28 and 29
+
+The branch at 1949138 (main 12b2043 merged; sessions N1 to N5) and, for the images, at 2f3b0e5 (session A): the
+32 km world (seed 2485331, scale four), own terrain, reversed depth, 1280 by 720, view distance 12, each session
+`--measure` on a fresh copy of one instance, two forest places held about four minutes each (a woodland and a
+highland, 14 views each, the views 9 blocks apart in height), with `-Dquadrature.tierBench=once` so that each session
+also measured the card. Figures are medians of 52 or 53 report windows a place, taken with every wanted tile stored and
+none building, and with the benchmark's own run left out.
+
+| Session | Reach, tops occluded | Faces, woodland and highland | Arena used, MiB | Workbench ledger run |
+|---|---|---|---|---|
+| N3 | 256, level 0 | 920,023 and 1,383,762 | 27.6 and 27.8 | 493 |
+| N4 | 384, level 0 | 1,250,500 and 2,372,010 | 46.2 and 53.3 | 497 |
+| N2 | 512, level 0 | 1,814,445 and 3,319,774 | 72.9 and 81.0 | 481 |
+| N1 | 512, every level | 1,856,519 and 3,782,074 | 76.2 and 88.7 | 480 |
+| N5 | 768, every level | 2,188,473 and 6,412,232 | 128.5 and 159.7 | 499 |
+
+- **The faces repeat.** At the same settings the sessions on the earlier base (A to D, Workbench ledger runs 479,
+  483, 484 and 485) drew the same faces as N1 to N4 at the woodland, to the face, and within 0.05% at the highland; N1 drew 1.857 and 3.782 million where the run of 2026-11-20 drew 1.871 and 3.764, and
+  N5 2.188 and 6.412 where it drew 2.205 and 6.388. A tier's faces are a property of its settings and the place.
+- **Tops without occlusion past level 0** take 0.04 and 0.46 million faces off at reach 512 (2 and 12%), 4 and 10% at
+  256 and 384 against the 2026-11-20 runs with every level occluded; 3.3 and 7.7 MiB of the arena's use, no page. On
+  the line below that is 0.04 and 0.43 ms. The picture hardly shows it: N2's 28 views against N1's score 61.75 dB, an
+  SSIM of 1.0000, 0.006% of pixels changed (`frames.quality`). No repeat of N1's settings was played, so there is no
+  noise floor beside that figure. HIGH and MAX keep every level's occlusion all the same: their budget is not short of
+  the faces, and the picture is held at its best where it costs nothing a player can see.
+- **What each tier's picture is,** against HIGH's (N1), 28 views: MEDIUM 32.15 dB and SSIM 0.952, LOW 26.29 dB and SSIM
+  0.897 with 8.6% of pixels changed, and MAX 33.34 dB and SSIM 0.967. The differences are the reach's: the shared
+  fog begins at ring 0's reach and ends at the outermost ring, so a shorter reach brings the fog in and hides the
+  farthest ground.
+
+**The times were not repeatable on 2026-11-28 and 29, and the line is kept.** The same build at the same views read distant
+terrain's opaque layers at 6.21 and 7.29 ms in N1 and at 2.97 and 4.74 ms in N2, the next session, with faces equal but
+for the tops; sessions A to D and N1 read the slow figures, N2 to N4 the 2026-11-20 line's (0.00 to 0.15 ms over it at
+the woodland, 0.13 to 0.52 ms at the highland). Within the sessions the benchmark's opaque terrain repeats spread 121 to
+201%, against 0.03 to 0.07% when it was calibrated, and its terrain ratio read 0.95 to 0.97 in most and 0.78 in N2;
+desktop programs held the card beside the game. The slow figures are not distant terrain's: its faces, arena and
+pictures repeat exactly, and the line fitted on 2026-11-20 on a quiet card came within 0.08 ms over and 0.36 ms under
+each held place. So the line stands, 0.973 ms, 0.928 ms a million faces and 0.181 ms a million render pixels, and the
+tiers are priced at their measured faces (Workbench ledger finding `distant-gpu-times-noisy-20261129`). Session
+A's images were timed by alternate frames inside one session, which the noise between sessions does not reach.
+
+### 29.3 What the benchmark counts
+
+Benchmark version 7. Each tier's distant terrain is the line at the faces its own settings draw, the mean of the two
+places: 1.152, 1.811, 2.819 and 4.300 million (version 6 took 1.25, 1.98, 2.82 and 4.30, every level's tops
+occluded). On the reference card at 2560 by 1440 that is 2.34, 3.05, 4.26 and 5.63 ms. The memory each tier holds
+counts the arena's pages, not its use, since the memory tier compares with memory free: 64, 128, 192 and 256 MiB at
+the busier place, with the material images, 3 MiB, 67, 131, 195 and 259 MiB (version 6 took 40, 80, 141 and 250 MiB
+from the size survey). Each tier then holds 334, 711, 1,083 and 1,450 MiB at 2560 by 1440.
+
+On the run the unit test holds, this card takes the tiers it took at version 6: HIGH at 1280 by 720 (6.56 ms of the 7,
+a fit of 1.07), MEDIUM at 1920 by 1080 (1.32) and 2560 by 1440 (6.29 ms, 1.11; 6.42 and 1.09 at version 6), LOW at
+3840 by 2160 (6.48 ms, 1.08), memory MAX at all four. The quality settings take 0.08 to 0.13 ms off MEDIUM's and LOW's
+predicted cost there; their larger gain is memory.
+
+A result stored by version 6 or earlier is measured again when the first screen opens, as any result under another key
+is, and is no longer applied at startup meanwhile: its tiers were priced by another calibration and set other values
+(`StoredTiers.appliesAtStartup`).
+
+### 29.4 Verified on the first-launch path
+
+The branch at bbc9427 (main 0b258f4 merged, with Cubature's dd1614e2 standing in), on one instance kept between three
+launches, `-Dquadrature.tierBench.firstLaunch=true` and no distant setting on the command line, six views of the
+woodland place (Workbench ledger runs 503, 504 and 506):
+
+1. Nothing stored. Startup said so and applied nothing; the benchmark ran at the first still view (its repeats within
+   0.8 to 4.2%, a score of 0.961), chose speed MEDIUM and memory MAX at 1280 by 720 (HIGH's fit 0.97 at this place, with the light's
+   depth off and its box not measured; the unit test's run, another place at radius 16, takes HIGH), stored version 7 and logged what the tiers set from the next
+   launch: `quadrature.distant.reach=384` and `quadrature.distant.occludedTops=1` beside the other groups'. Distant
+   terrain ran on its own settings, every level's tops occluded.
+2. The stored file replaced by a version 6 result under version 6's key, its speed tier LOW. Startup: "the stored
+   result is of benchmark version 6, this is version 7; nothing applied"; distant terrain again on its own settings.
+   The benchmark ran again, the stored result being under another key, the same GPU and another benchmark version; the
+   band from LOW gave way to MEDIUM, which fitted by more than the band (1.36), and version 7 was stored.
+3. Startup set `quadrature.taa=true`, `quadrature.scale=0.77`, `quadrature.distant.reach=384`,
+   `quadrature.distant.occludedTops=1` and `quadrature.shadow.near=false` before the game's classes loaded, and kept
+   nothing given on the command line; distant terrain's report named level 0's tops alone as occluded, and its settled
+   windows drew 1,250,500 faces, N4's at the same place, against 1,293,653 in the second launch with every level's
+   tops; the benchmark did not run again but took the stored tiers. MEDIUM's reach, 384, is also distant terrain's
+   own default, so at this tier the tops alone tell the tier's settings from the defaults in the picture; the reach
+   reaches distant terrain by the same property path.
+
+### 29.5 Open
+
+- Refit the line, its fixed part and pixels, on a quiet card: the times of 2026-11-28 and 29 could not separate the per-face and
+  per-pixel parts, and a 2560 by 1440 session was not played for the same reason.
+- Occlusion computed in the fragment stage from a tile's heights (section 6) would keep the shading at no faces; with
+  the picture as measured above it is not needed for the tiers.
+- A second card (capability item 8).

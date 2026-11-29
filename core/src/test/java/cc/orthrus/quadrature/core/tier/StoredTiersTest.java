@@ -60,6 +60,18 @@ final class StoredTiersTest {
     }
 
     @Test
+    void aResultOfAnotherBenchmarkVersionIsNotAppliedAtStartup() {
+        assertTrue(StoredTiers.appliesAtStartup(stored()));
+        assertFalse(StoredTiers.appliesAtStartup(null));
+        String text = new String(stored().text(), StandardCharsets.UTF_8)
+            .replace("benchmark = " + TierBenchmark.VERSION, "benchmark = " + (TierBenchmark.VERSION - 1));
+        StoredTiers older = StoredTiers.parse(text.getBytes(StandardCharsets.UTF_8));
+        assertFalse(StoredTiers.appliesAtStartup(older));
+        // Its tiers still set the band on the same GPU when the benchmark runs again.
+        assertEquals(Tier.HIGH, StoredTiers.previousSpeed(older, "11112222"));
+    }
+
+    @Test
     void theKeyChangesWithTheGpuOrTheDriverAndHoldsNoIdentifier() {
         byte[] uuid = new byte[16];
         uuid[0] = 0x42;

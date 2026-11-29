@@ -382,6 +382,31 @@ class RunMesherTest {
     }
 
     @Test
+    void topsWithoutOcclusionJoinAcrossWhatClosesThemIn() {
+        // The pillar's ground: with occlusion, eight closed-in tops break the plain round it.
+        RunTile tile = Tiles.fill((x, z, y) -> y < 4 || x == 10 && z == 10 && y < 9 ? STONE : AIR);
+        TileMesh occluded = mesh(tile);
+        TileMesh plain = new TileMesh();
+        new RunMesher().topOcclusion(false).mesh(tile, plain);
+        int tops = TileMesh.group(TileMesh.OPAQUE, FaceRecord.UP);
+        assertTrue(plain.count(tops) < occluded.count(tops), "fewer tops without occlusion");
+        for (int i = 0; i < plain.count(tops); i++) {
+            assertEquals(0, FaceRecord.occlusion(plain.record(tops, i)));
+        }
+        // The same cells are covered, and every other group is as it was, side faces' occlusion included.
+        assertEquals(covered(occluded, TileMesh.OPAQUE, FaceRecord.UP), covered(plain, TileMesh.OPAQUE, FaceRecord.UP));
+        for (int group = 0; group < TileMesh.GROUPS; group++) {
+            if (group == tops) {
+                continue;
+            }
+            assertEquals(occluded.count(group), plain.count(group));
+            for (int i = 0; i < occluded.count(group); i++) {
+                assertEquals(occluded.record(group, i), plain.record(group, i));
+            }
+        }
+    }
+
+    @Test
     void exposureLeavesOutSpaceTheSkyCannotReach() {
         // A sealed room under the ground, and a shaft that opens another room to the sky.
         Tiles.Blocks blocks = (x, z, y) -> {

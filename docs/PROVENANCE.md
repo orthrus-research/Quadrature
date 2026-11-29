@@ -1141,6 +1141,19 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   ones with its content into another). No code from another renderer.
 - Added: 2026-11-21
 
+### Distant tops meshed without occlusion past a level, and images timed by alternate frames
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunMesher.java` (`topOcclusion(boolean)`),
+  `src/main/java/cc/orthrus/quadrature/distant/DistantSettings.java` (`OCCLUDED_TOPS`, `imaged`),
+  `DistantWorkers.java`, `Distant.java` (the report's timing by kind of frame)
+- Source: original; the rule for joining tops is the corner occlusion record's (Lysenko, 2013): faces join only where
+  their corners agree, so tops that carry none join along both axes. The interleaving of conditions frame by frame by
+  a mix of the frame's number is the project's own measuring rule (splitmix64's finalizer, Steele, Lea and Flood,
+  "Fast splittable pseudorandom number generators", OOPSLA 2014).
+- Taken: the joining rule as above, applied per level from a setting.
+- Not taken: occlusion computed in the fragment stage from a tile's heights (DISTANT 6), which would keep the shading
+  without the faces. No code from another renderer.
+- Added: 2026-11-28
+
 ### Distant materials uploaded a layer at a time
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/MaterialTable.java` (`halve`, `IMAGE_LEVELS`),
   `src/main/java/cc/orthrus/quadrature/distant/DistantMaterials.java` (`image`, `upload`, `COLORED_A_FRAME`)
@@ -1155,6 +1168,25 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   persistent mapping of the table (a buffer drawn from is not kept mapped: the driver then places it in system memory,
   as measured for near terrain's arena, ARCHITECTURE 6.3). No code from another renderer.
 - Added: 2026-11-25
+
+### The overlay of edits laid over distant tiles
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/RunPatch.java`,
+  `core/src/main/java/cc/orthrus/quadrature/core/lod/OverlayTiles.java`,
+  `src/main/java/cc/orthrus/quadrature/distant/DistantWorkers.java` (a patch laid over the kept runs or the sampled
+  tile), `src/main/java/cc/orthrus/quadrature/distant/Distant.java` (`overlayFrame`, `overlayShown`)
+- Source: original (DISTANT 22 and 25). The patches come from Cubature's far-view stream through its public
+  `api.farview` (its docs/CHANGE-BUS.md, milestone 3), whose reduction applies the exposure rule of Quadrature's own
+  `RunMesher` on the server and whose footprint rule picks, in each cell, the written column nearest the cell's
+  middle.
+- Taken: spans of a cube's height replacing a column's runs, the preview standing above and below; a later patch,
+  which holds every span an earlier one did, laid over the kept runs without sampling; the schedule's version of a
+  stored tile moved only once its patch is held, and a file written for an overlay version only with that version's
+  edits; requests nearest the camera first, within a budget a second and at once, asked again when lost and given up
+  after three.
+- Not taken: whole cubes or block columns sent to the client (the server sends runs only); an exposure pass on the
+  client; a tile's apron followed by its own version. No code from another renderer, and none of a level-of-detail
+  mod's server feed.
+- Added: 2026-11-28
 
 ### Distant tiles kept on disk, versioned per tile
 - Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/TileSchedule.java` (tickets, versions, `rebuild`),
