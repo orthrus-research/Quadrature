@@ -182,11 +182,27 @@ final class DistantSettings {
     }
 
     /**
-     * {@code quadrature.distant.order}: {@code near} (the default, and only with fill tiles) builds
-     * the coarsest level's fill tiles, then every level from the finest outward; {@code coarse}
-     * builds the coarsest level first, as the first seven runs did.
+     * {@code quadrature.distant.meet}: {@code on} (the default) shows a stored tile only once the
+     * ground beside each of its sides is drawn no more than a level coarser, so that its closed
+     * sides never stand as walls over much coarser ground (DISTANT 28.3); {@code off} shows every
+     * stored tile once it is stored, as before.
      */
-    static final boolean NEAR_FIRST = FILL && !"coarse".equals(System.getProperty("quadrature.distant.order", "near"));
+    static final boolean MEET = !"off".equals(System.getProperty("quadrature.distant.meet", "on"));
+
+    /**
+     * {@code quadrature.distant.order}, with fill tiles: {@code meet} (the default) builds every
+     * level together, a tile counted as nearer by its side, so the coarser ground a finer tile must
+     * meet comes first, from the coarsest fill tiles at the camera outward; {@code near} builds the
+     * coarsest level's fill tiles, then every level from the finest outward; {@code coarse} builds
+     * the coarsest level first, as the first seven runs did. Without fill tiles, {@code coarse}.
+     */
+    private static final String ORDER = System.getProperty("quadrature.distant.order", "meet");
+
+    /** Whether the order is {@code near}. */
+    static final boolean NEAR_FIRST = FILL && "near".equals(ORDER);
+
+    /** Whether the order is {@code meet}. */
+    static final boolean MEET_FIRST = FILL && !"near".equals(ORDER) && !"coarse".equals(ORDER);
 
     /**
      * {@code quadrature.distant.overlay}: {@code on} (the default) lays the server's overlay of edits over the
@@ -215,7 +231,18 @@ final class DistantSettings {
     /** Orange where distant terrain keeps a pixel over a column near terrain has meshed: the join's band. */
     static final int DEBUG_JOIN = 3;
 
-    /** {@code quadrature.distant.debug}: {@code box}, {@code level}, {@code join} or unset. */
+    /**
+     * As the level view, and every face on a tile's outer side, its skirt and the side faces over
+     * it, in magenta: what shows of them is where a tile's closed side stands over lower ground.
+     */
+    static final int DEBUG_EDGES = 4;
+
+    /** Whether the debug view gives every face its level's color and takes no fog: the level view and the edges view. */
+    static boolean levelColors() {
+        return DEBUG == DEBUG_LEVEL || DEBUG == DEBUG_EDGES;
+    }
+
+    /** {@code quadrature.distant.debug}: {@code box}, {@code level}, {@code join}, {@code edges} or unset. */
     static final int DEBUG = debug(System.getProperty("quadrature.distant.debug", ""));
 
     private DistantSettings() {
@@ -235,6 +262,6 @@ final class DistantSettings {
 
     private static int debug(String value) {
         return "box".equals(value) ? DEBUG_BOX : "level".equals(value) ? DEBUG_LEVEL
-            : "join".equals(value) ? DEBUG_JOIN : DEBUG_NONE;
+            : "join".equals(value) ? DEBUG_JOIN : "edges".equals(value) ? DEBUG_EDGES : DEBUG_NONE;
     }
 }

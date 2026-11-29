@@ -94,6 +94,16 @@ final class TravelCapture {
         Quadrature.LOGGER.info("Travel capture: {}, whole {} ms after the jump", due, after);
     }
 
+    /** The last jump's number, from 0 for a world's first frame; -1 before any. */
+    int jump() {
+        return jump;
+    }
+
+    /** Milliseconds since the last jump. */
+    long sinceJumpMillis() {
+        return (System.nanoTime() - jumpedAt) / 1_000_000L;
+    }
+
     /** The name of the frame last asked for, for what is written beside it. */
     String lastName() {
         return lastName;

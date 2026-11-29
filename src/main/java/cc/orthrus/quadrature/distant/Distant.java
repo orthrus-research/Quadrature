@@ -8,6 +8,7 @@ import cc.orthrus.quadrature.core.view.StateGuard;
 import cc.orthrus.quadrature.core.view.ShadingTargets;
 import cc.orthrus.quadrature.core.lod.FaceRecord;
 import cc.orthrus.quadrature.core.lod.FarEdge;
+import cc.orthrus.quadrature.core.lod.Meet;
 import cc.orthrus.quadrature.core.lod.NearCover;
 import cc.orthrus.quadrature.core.lod.OverlayTiles;
 import cc.orthrus.quadrature.core.lod.Travel;
@@ -48,6 +49,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 
 /**
  * Distant terrain, first frames: the generator's terrain preview is sampled into run tiles in rings
@@ -74,6 +76,8 @@ final class Distant {
     /** The camera must move this far along an axis before the rings are selected again. */
     private static final int RESELECT_BLOCKS = 32;
     private static final int TIMERS = 8;
+    /** A stored tile's {@code metFrame} while it does not meet the ground beside it. */
+    private static final long NOT_MET = Long.MIN_VALUE;
 
     /** A stored tile: where it lies in the arena and what a draw needs of it. */
     private static final class Resident {
@@ -85,8 +89,10 @@ final class Distant {
         int faces;
         int minimumY;
         int maximumY;
-        /** The frame it was stored in, from which it fades in. */
+        /** The frame it was stored in. */
         long placedFrame;
+        /** The frame from which it fades in: the first in which it met the ground beside it ({@link Meet}), or {@link #NOT_MET}. */
+        long metFrame = NOT_MET;
         final int[] groupOffset = new int[TileMesh.GROUPS];
         final int[] groupCount = new int[TileMesh.GROUPS];
         /** Its runs, buried strata joined: for meshing it again without sampling, and for the store. */
@@ -172,6 +178,40 @@ final class Distant {
             return schedule.kept(key) && residents.containsKey(key);
         }
     });
+    /** Which stored, wanted tiles meet the ground beside them, so that no wall stands beside much coarser ground: see {@link Meet}. */
+    private final Meet meet = new Meet(LEVELS);
+    private final Meet.Tiles meetTiles = new Meet.Tiles() {
+        @Override
+        public boolean kept(long key) {
+            return schedule.kept(key) && residents.containsKey(key);
+        }
+
+        @Override
+        public boolean lost(long key) {
+            return schedule.lost(key);
+        }
+
+        @Override
+        public boolean shown(long key) {
+            Resident tile = residents.get(key);
+            return tile != null && tile.metFrame != NOT_MET;
+        }
+    };
+    /** Whether what {@link #meet} settled may be out of date: a tile stored, let go, or the selection changed. */
+    private boolean meetStale = true;
+    private long[] meetKeys = new long[1024];
+    private long[] keptKeys = new long[1024];
+    /** At the last settling: the stored, wanted tiles held back, and the sides of drawn tiles beside ground two or more levels coarser. */
+    private int heldBack;
+    private int exposedSides;
+    /** At the last settling: shown tiles that stay though the ground beside them has grown coarser since. */
+    private int stayedTiles;
+    /** Of the exposed sides, those of tiles no other tile could stand in for, shown whatever lies beside them. */
+    private int aloneSides;
+    /** Since the last jump the travel capture saw: whether the first level 0 tile and every wanted one were shown, as told. */
+    private int fineJump = -1;
+    private boolean fineFirstTold;
+    private boolean fineWholeTold;
     private final LongArrayList spared = new LongArrayList();
     private int lastShadedDraws;
     /** The band the join fades over this frame, start then end, then where it is measured from, or null. */
@@ -219,8 +259,10 @@ final class Distant {
     private boolean failed;
     private boolean depthWarned;
     private long frame;
-    /** The frame the last tile was stored in, from which it fades in. */
+    /** The frame the last tile was stored in. */
     private long lastPlacedFrame = Long.MIN_VALUE / 2;
+    /** The frame the last tile met the ground beside it, from which it fades in. */
+    private long lastMetFrame = Long.MIN_VALUE / 2;
 
     // What was still on its way to the picture in the last pass ({@link #settle}).
     private long settledPasses;
@@ -296,6 +338,7 @@ final class Distant {
         rings.overlap(DistantSettings.CROSSFADE);
         rings.fill(DistantSettings.FILL);
         rings.nearFirst(DistantSettings.NEAR_FIRST);
+        rings.meetFirst(DistantSettings.MEET_FIRST);
         if (FrameTailLog.ENABLED) {
             MinecraftForge.EVENT_BUS.register(new FrameTailLog(() -> workers == null ? 0 : workers.running()));
         }
@@ -316,7 +359,9 @@ final class Distant {
                 + DistantSettings.FOG_END + " blocks" : "the game's on near terrain, none on distant terrain",
             DistantSettings.DEBUG == DistantSettings.DEBUG_BOX ? "box (magenta where the near box holds ground and "
                 + "near terrain drew nothing in front)"
-                : DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL ? "level (a color a level, no fog)" : "off");
+                : DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL ? "level (a color a level, no fog)"
+                : DistantSettings.DEBUG == DistantSettings.DEBUG_EDGES ? "edges (a color a level, faces on a tile's outer side "
+                    + "in magenta, no fog)" : "off");
         return new Distant(source);
     }
 
@@ -386,8 +431,10 @@ final class Distant {
         materials.refresh();
         passCut = DistantSettings.leavesCut(frame) && DistantSettings.imaged(frame) && minecraft.gameSettings.fancyGraphics;
         program.leaves(passCut);
+        settleMeet();
         list();
         arrival();
+        tellFine();
         passFading = DistantSettings.CROSSFADE && DistantSettings.DEBUG != DistantSettings.DEBUG_BOX;
         if (draws.commandCount() > 0) {
             if (passFading) {
@@ -645,6 +692,7 @@ final class Distant {
         joinApart = 0;
         schedule.reset();
         release();
+        meetStale = true;
         overlay.reset();
         overlayRebuilding.clear();
         farStamp = Long.MIN_VALUE;
@@ -744,7 +792,7 @@ final class Distant {
             stored += levelCount[1];
         }
         return Travel.whole(source.settled(20), source.heldBox(), (int) Math.floor(viewer.posX / 16),
-            (int) Math.floor(viewer.posY / 16), (int) Math.floor(viewer.posZ / 16), wanted, stored,
+            (int) Math.floor(viewer.posY / 16), (int) Math.floor(viewer.posZ / 16), wanted, stored - heldBack,
             schedule.building());
     }
 
@@ -761,14 +809,14 @@ final class Distant {
         waitingTiles = schedule.waiting();
         buildingTiles = schedule.building();
         keptTiles = schedule.leaving();
-        fadingTiles = frame - lastPlacedFrame + 1 < DistantSettings.ARRIVAL_FRAMES;
+        fadingTiles = frame - lastMetFrame + 1 < DistantSettings.ARRIVAL_FRAMES;
         TerrainHook.Probes near = TerrainHook.probes();
         nearWaiting = near == null ? 0 : near.waiting();
         cubesSettled = source.settled(20);
         boxHere = Travel.around(source.heldBox(), (int) Math.floor(viewer.posX / 16),
             (int) Math.floor(viewer.posY / 16), (int) Math.floor(viewer.posZ / 16));
         overlayWaiting = overlay.pending(schedule::wanted, key -> residents.containsKey(key) && schedule.drawn(key));
-        boolean settled = waitingTiles == 0 && buildingTiles == 0 && keptTiles == 0 && !fadingTiles
+        boolean settled = waitingTiles == 0 && buildingTiles == 0 && keptTiles == 0 && heldBack == 0 && !fadingTiles
             && nearWaiting == 0 && cubesSettled && boxHere && overlayWaiting == 0;
         settledPasses = settled ? settledPasses + 1 : 0;
         DistantHook.settledPasses(settledPasses);
@@ -788,9 +836,9 @@ final class Distant {
         if (preview == null) {
             return "distant terrain has no terrain preview to draw from";
         }
-        return String.format("tiles still to come %d, being built %d, kept past the rings %d, fading in %s, overlay "
+        return String.format("tiles still to come %d, being built %d, kept past the rings %d, held back %d, fading in %s, overlay "
                 + "patches to come %d; near terrain cubes waiting %d; cube source %s, held box %s; settled for %d passes",
-            waitingTiles, buildingTiles, keptTiles, fadingTiles ? "yes" : "no", overlayWaiting, nearWaiting, cubesSettled ? "settled" : "not settled",
+            waitingTiles, buildingTiles, keptTiles, heldBack, fadingTiles ? "yes" : "no", overlayWaiting, nearWaiting, cubesSettled ? "settled" : "not settled",
             boxHere ? "around the viewer" : "elsewhere", settledPasses);
     }
 
@@ -875,6 +923,7 @@ final class Distant {
                     if (old != null) {
                         // Built again: the new mesh takes the old one's place, which has faded in already.
                         resident.placedFrame = old.placedFrame;
+                        resident.metFrame = old.metFrame;
                         arena.free(old.block, old.bytes, frame);
                     } else {
                         resident.placedFrame = frame;
@@ -882,6 +931,7 @@ final class Distant {
                     }
                     residents.put(key, resident);
                     schedule.placed(key);
+                    meetStale = true;
                     tilesPlaced++;
                     overlayShown(key, tile, old != null);
                     // The check compares a tile without edits with the preview sampled again.
@@ -1044,6 +1094,7 @@ final class Distant {
             drawnTo = rings.drawnTo();
         }
         schedule.want(rings);
+        meetStale = true;
         farScan = true;
         for (LongIterator it = inFlight.keySet().iterator(); it.hasNext();) {
             long key = it.nextLong();
@@ -1076,7 +1127,12 @@ final class Distant {
 
     /** Gives back the arena blocks of tiles that left every ring and whose ground is covered again. */
     private void release() {
-        ArrayList<Long> released = schedule.takeReleased();
+        // A kept tile goes only once the tiles over its ground are shown, not merely stored: one
+        // held back for the ground beside it leaves the kept tile to draw its place.
+        ArrayList<Long> released = schedule.takeReleased(this::shown);
+        if (!released.isEmpty()) {
+            meetStale = true;
+        }
         for (int i = 0; i < released.size(); i++) {
             long key = released.get(i).longValue();
             Resident resident = residents.remove(key);
@@ -1184,6 +1240,10 @@ final class Distant {
             if (tile.faces == 0 || !schedule.drawn(key)) {
                 continue;
             }
+            // A tile that does not meet the ground beside it is not drawn: the tile under it draws its place.
+            if (!schedule.kept(key) && tile.metFrame == NOT_MET) {
+                continue;
+            }
             // Of two tiles kept past their ring over one place, the coarser draws.
             if (DistantSettings.FILL && schedule.kept(key) && arrival.keptHidden(key)) {
                 continue;
@@ -1221,9 +1281,9 @@ final class Distant {
                 continue;
             }
             int facing = TileCulling.facing(key, tile.minimumY, tile.maximumY, eyeX, eyeY, eyeZ);
-            // A tile kept past its ring is drawn whole; one just stored comes in over a few frames.
+            // A tile kept past its ring is drawn whole; one that has just met its ground comes in over a few frames.
             float shows = schedule.kept(key) ? -1f : !DistantSettings.CROSSFADE ? 1f
-                : Math.min(1f, (frame - tile.placedFrame + 1) / (float) DistantSettings.ARRIVAL_FRAMES);
+                : Math.min(1f, (frame - tile.metFrame + 1) / (float) DistantSettings.ARRIVAL_FRAMES);
             int record = draws.record(originX - view.originX(), floorY - view.originY(), originZ - view.originZ(),
                 TileKey.level(key), tile.tintWord, shows, 0);
             for (int layer = 0; layer < TileMesh.LAYERS; layer++) {
@@ -1258,6 +1318,7 @@ final class Distant {
             Resident resident = residents.remove(key);
             if (resident != null) {
                 schedule.retire(key);
+                meetStale = true;
                 arena.free(resident.block, resident.bytes, frame);
                 tilesSpared++;
                 // Built again, with the patch held, if its cover goes.
@@ -1357,11 +1418,123 @@ final class Distant {
         }
     }
 
-    /** Whether a tile is stored, wanted by the present rings, and past its fading in. */
+    /** Whether a tile is stored, wanted by the present rings, meets the ground beside it, and is past its fading in. */
     private boolean shown(long key) {
         Resident tile = residents.get(key);
-        return tile != null && schedule.drawn(key) && !schedule.kept(key)
-            && frame - tile.placedFrame + 1 >= DistantSettings.ARRIVAL_FRAMES;
+        return tile != null && schedule.drawn(key) && !schedule.kept(key) && tile.metFrame != NOT_MET
+            && frame - tile.metFrame + 1 >= DistantSettings.ARRIVAL_FRAMES;
+    }
+
+    /**
+     * Settles which stored, wanted tiles meet the ground beside them ({@link Meet}) when anything
+     * it depends on has changed, and starts the fading in of each tile that has just met it. With
+     * {@code quadrature.distant.meet=off} every such tile meets, as before the rule. Once a pass,
+     * before the list.
+     */
+    private void settleMeet() {
+        if (frame - lastMetFrame <= DistantSettings.ARRIVAL_FRAMES) {
+            // A tile still fading in: what the release asks of shown tiles changes as it ends.
+            schedule.shownChanged();
+        }
+        if (!meetStale) {
+            return;
+        }
+        meetStale = false;
+        schedule.shownChanged();
+        int count = 0;
+        int keptCount = 0;
+        for (Long2ObjectOpenHashMap.Entry<Resident> entry : residents.long2ObjectEntrySet()) {
+            long key = entry.getLongKey();
+            if (!schedule.drawn(key)) {
+                continue;
+            }
+            if (schedule.kept(key)) {
+                if (keptCount == keptKeys.length) {
+                    keptKeys = Arrays.copyOf(keptKeys, keptCount * 2);
+                }
+                keptKeys[keptCount++] = key;
+            } else {
+                if (count == meetKeys.length) {
+                    meetKeys = Arrays.copyOf(meetKeys, count * 2);
+                }
+                meetKeys[count++] = key;
+            }
+        }
+        meet.settle(meetKeys, count, keptKeys, keptCount, meetTiles, DistantSettings.MEET);
+        heldBack = meet.heldBack();
+        stayedTiles = meet.stayedCount();
+        int drawn = 0;
+        for (int i = 0; i < count; i++) {
+            long key = meetKeys[i];
+            Resident tile = residents.get(key);
+            if (meet.met(key)) {
+                if (tile.metFrame == NOT_MET) {
+                    tile.metFrame = frame;
+                    lastMetFrame = frame;
+                }
+                meetKeys[drawn++] = key;
+            } else {
+                tile.metFrame = NOT_MET;
+            }
+        }
+        exposedSides = meet.exposedSides(meetKeys, drawn, meetTiles);
+        aloneSides = meet.aloneSides();
+    }
+
+    /** Tells the log when the first level 0 tile was shown after a jump, and when every wanted one was. */
+    private void tellFine() {
+        if (TravelCapture.DELAYS.length == 0 || travel.jump() < 0) {
+            return;
+        }
+        if (travel.jump() != fineJump) {
+            fineJump = travel.jump();
+            fineFirstTold = false;
+            fineWholeTold = false;
+        }
+        if (fineWholeTold) {
+            return;
+        }
+        schedule.count(0, levelCount);
+        int shownFine = 0;
+        for (Long2ObjectOpenHashMap.Entry<Resident> entry : residents.long2ObjectEntrySet()) {
+            long key = entry.getLongKey();
+            if (TileKey.level(key) == 0 && shown(key)) {
+                shownFine++;
+            }
+        }
+        long after = travel.sinceJumpMillis();
+        if (!fineFirstTold && shownFine > 0) {
+            fineFirstTold = true;
+            Quadrature.LOGGER.info("Distant terrain: arrival: the first level 0 tile shown {} ms after jump {}", after,
+                fineJump);
+        }
+        if (levelCount[0] > 0 && shownFine == levelCount[0]) {
+            fineWholeTold = true;
+            Quadrature.LOGGER.info("Distant terrain: arrival: all {} wanted level 0 tiles shown {} ms after jump {}",
+                shownFine, after, fineJump);
+        }
+    }
+
+    /** The level whose tile draws the viewer's place, and whether it is kept, for the log. */
+    private String viewerDrawn() {
+        Entity viewer = Minecraft.getMinecraft().getRenderViewEntity();
+        if (viewer == null) {
+            return "no viewer";
+        }
+        long x = (long) Math.floor(viewer.posX);
+        long z = (long) Math.floor(viewer.posZ);
+        for (int level = 0; level < LEVELS; level++) {
+            if (shown(TileKey.containing(level, x, z))) {
+                return "level " + level;
+            }
+        }
+        for (int level = LEVELS - 1; level >= 0; level--) {
+            long key = TileKey.containing(level, x, z);
+            if (schedule.kept(key) && residents.containsKey(key)) {
+                return "level " + level + ", kept";
+            }
+        }
+        return "none";
     }
 
     private void readTimer(int timer) {
@@ -1501,9 +1674,14 @@ final class Distant {
         line.append(DistantSettings.FILL
             ? String.format("%n  fill tiles: on, each level's hole is drawn from that level until finer tiles are stored; "
                 + "%d let go once covered; order %s", tilesSpared,
-                DistantSettings.NEAR_FIRST ? "near first (the coarsest fill tiles, then from the finest level)"
+                DistantSettings.MEET_FIRST ? "meet first (every level together, a tile counted nearer by its side)"
+                    : DistantSettings.NEAR_FIRST ? "near first (the coarsest fill tiles, then from the finest level)"
                     : "coarsest level first")
             : String.format("%n  fill tiles: off"));
+        line.append(String.format("%n  meeting the ground beside: %s; %d stored tiles held back, %d shown that stay beside "
+                + "ground grown coarser; %d sides of drawn tiles beside ground two or more levels coarser, or kept and two "
+                + "finer, %d of them of tiles nothing else stands in for; the viewer's place drawn by %s",
+            DistantSettings.MEET ? "on" : "off", heldBack, stayedTiles, exposedSides, aloneSides, viewerDrawn()));
         line.append(DistantSettings.CROSSFADE
             ? String.format("%n  crossfade between levels: on, a band one coarser tile wide; tiles fade in over %d frames",
                 DistantSettings.ARRIVAL_FRAMES)

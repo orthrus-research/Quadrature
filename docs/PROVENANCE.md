@@ -1247,6 +1247,25 @@ License 2.0 (D15). Material under another party's terms is kept apart and listed
   level 0, where the smaller copies drop nothing (DISTANT 30). No code from another renderer.
 - Added: 2026-11-29
 
+### Distant tiles shown only beside ground no more than a level coarser, and an order that builds that ground first
+- Code: `core/src/main/java/cc/orthrus/quadrature/core/lod/Meet.java`, `Rings.java` (`meetFirst`,
+  `meetDistance`), `TileSchedule.java` (`takeReleased` with a predicate, `shownChanged`, `lost`),
+  `src/main/java/cc/orthrus/quadrature/distant/Distant.java` (`settleMeet`, `shown`), `DistantProgram` (the
+  edges view)
+- Source: the restricted quadtree, in which neighboring cells differ by at most one level, from H. von Herzen and
+  A. H. Barr, "Accurate Triangulations of Deformed, Intersecting Surfaces", SIGGRAPH 1987, and as surveyed by
+  H. Samet, "Hierarchical Data Structures and Algorithms for Computer Graphics, Part II", IEEE CG&A 1988; there it
+  decides how a mesh is subdivided. A search found the constraint in expired patents on terrain seams (for example
+  US 5,949,425, filed 1997) and none on holding a stored tile back from display until its neighbors meet it.
+- Taken: the bound of one level between neighbors, applied to which stored tiles are shown while tiles arrive. The
+  set shown as the largest in which every tile meets its ground, kept tiles counted as ground on both sides of the
+  bound, a tile taken out only while its place is drawn without it, a shown tile never taken out again, a failed
+  tile's ground counted as its own level, kept tiles let go only once what replaces them is shown, and the order that
+  counts a tile nearer by its side are Quadrature's.
+- Not taken: subdividing or splitting tiles to restore the bound, and any triangulation of seams; tiles are closed
+  and are not stitched. No code from another renderer.
+- Added: 2026-11-29
+
 ## Design sources
 
 Techniques chosen in `docs/ARCHITECTURE.md` but not yet written have their sources listed
