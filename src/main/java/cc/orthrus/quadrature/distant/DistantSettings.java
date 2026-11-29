@@ -219,6 +219,13 @@ final class DistantSettings {
     /** {@code quadrature.overlayLog}: a line for each patch as it arrives and as it is drawn, with the epoch time. */
     static final boolean OVERLAY_LOG = Boolean.getBoolean("quadrature.overlayLog");
 
+    /**
+     * {@code quadrature.distant.popLog}: {@code true} counts, over the places within 48 level 0 tiles of the
+     * viewer, those drawn coarser after a jump than they had already been drawn since it, and of them those
+     * drawn finer again ({@code Pops}), and logs the counts beside each travel capture. A diagnostic.
+     */
+    static final boolean POP_LOG = Boolean.getBoolean("quadrature.distant.popLog");
+
     /** Frames over which a newly stored tile fades in. */
     static final int ARRIVAL_FRAMES = 24;
 

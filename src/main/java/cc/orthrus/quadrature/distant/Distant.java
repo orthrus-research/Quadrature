@@ -11,6 +11,7 @@ import cc.orthrus.quadrature.core.lod.FarEdge;
 import cc.orthrus.quadrature.core.lod.Meet;
 import cc.orthrus.quadrature.core.lod.NearCover;
 import cc.orthrus.quadrature.core.lod.OverlayTiles;
+import cc.orthrus.quadrature.core.lod.Pops;
 import cc.orthrus.quadrature.core.lod.Travel;
 import cc.orthrus.quadrature.core.lod.Rings;
 import cc.orthrus.quadrature.core.lod.RunTile;
@@ -210,6 +211,9 @@ final class Distant {
     private int aloneSides;
     /** Since the last jump the travel capture saw: whether the first level 0 tile and every wanted one were shown, as told. */
     private int fineJump = -1;
+    /** With {@code quadrature.distant.popLog}: what draws each place near the viewer since the last jump. */
+    private final Pops pops = DistantSettings.POP_LOG ? new Pops(97) : null;
+    private int popsJump = -1;
     private boolean fineFirstTold;
     private boolean fineWholeTold;
     private final LongArrayList spared = new LongArrayList();
@@ -435,6 +439,7 @@ final class Distant {
         list();
         arrival();
         tellFine();
+        countPops(viewer);
         passFading = DistantSettings.CROSSFADE && DistantSettings.DEBUG != DistantSettings.DEBUG_BOX;
         if (draws.commandCount() > 0) {
             if (passFading) {
@@ -1479,6 +1484,43 @@ final class Distant {
         }
         exposedSides = meet.exposedSides(meetKeys, drawn, meetTiles);
         aloneSides = meet.aloneSides();
+    }
+
+    /**
+     * With {@code quadrature.distant.popLog}: follows which level draws each place within 48 level 0 tiles of
+     * the viewer since the last jump ({@link Cover#drawnLevel}), and on a pass that saves a travel capture logs
+     * how many places were drawn coarser than they had already been since it, and of them how many finer again.
+     */
+    private void countPops(Entity viewer) {
+        if (pops == null || TravelCapture.DELAYS.length == 0 || travel.jump() < 0) {
+            return;
+        }
+        long cellX = Math.floorDiv((long) Math.floor(viewer.posX), 64L);
+        long cellZ = Math.floorDiv((long) Math.floor(viewer.posZ), 64L);
+        if (travel.jump() != popsJump) {
+            popsJump = travel.jump();
+            pops.reset(cellX, cellZ);
+        }
+        for (int z = 0; z < pops.side(); z++) {
+            for (int x = 0; x < pops.side(); x++) {
+                long placeX = pops.firstX() + x;
+                long placeZ = pops.firstZ() + z;
+                pops.observe(placeX, placeZ, arrival.drawnLevel(placeX, placeZ));
+            }
+        }
+        if (passCaptured) {
+            StringBuilder from = new StringBuilder();
+            for (int level = 0; level < LEVELS; level++) {
+                if (pops.coarsenedFrom(level) > 0) {
+                    from.append(from.length() == 0 ? "" : ", ").append("level ").append(level).append(' ')
+                        .append(pops.coarsenedFrom(level));
+                }
+            }
+            Quadrature.LOGGER.info("Distant terrain: pops after jump {} at {} ms: {} places drawn, {} drawn coarser than "
+                    + "they had been since the jump{}, {} of them finer again", popsJump, travel.sinceJumpMillis(),
+                pops.sampled(), pops.coarsened(), from.length() == 0 ? "" : " (finest before: " + from + ")",
+                pops.restored());
+        }
     }
 
     /** Tells the log when the first level 0 tile was shown after a jump, and when every wanted one was. */
