@@ -2147,16 +2147,16 @@ waiting columns from both into neither wherever the game is the slower. Neither 
 right until something says where the game's water is drawn, or near terrain draws it. Not
 changed; to be looked at in the join run, which shows that ring.
 
-### 21.2 Built: water after the targets, out of the depth
+### 21.2 Built: water after the targets, out of the opaque depth
 
-On the shaded path only (`quadrature.distant.shaded=on`): the forward draw holds the opaque
-and leaf layers, the targets are written, and the water layer is then drawn alone, blended
-as before, with depth writes off and the mask put back as found. The opaque depth under
-distant water is then the bed's. This holds in every frame of the shaded path, also one in
-which the targets were not drawn. With the shaded path off, one draw holds all three layers
-with the same state as before; that code is not touched. The pass's own timer ends before
-the targets are written and so no longer counts the water on the shaded path. Not yet run in
-the game.
+On both paths the forward draw holds the opaque and leaf layers alone, and the targets are
+written from the same layers. Water is written into the water set at near terrain's translucent
+pass (21.5), which on the shaded path comes after the stage, so everything the stage reads is
+opaque: the targets' depth under water is the bed's. The set shares the picture's depth and
+writes water's into it, so what the game draws after the translucent pass meets water as it
+did. The pass's own timer counts the opaque and leaf layers only. Where near terrain writes no
+set, water is drawn alone after the opaque layers, blended, with depth writes off and the mask
+put back as found.
 
 ### 21.3 Water at the join, measured, 2026-11-26
 
@@ -2359,6 +2359,62 @@ The shaded path is step 4's.
 - The view from under the surface, and water seen through water, which the set gives up (21.1).
 - The cost: the depth copy, the two writers and the composite against today's draws, measured in
   P4-V3.
+
+### 21.5 Step 3, built and measured: distant water in the set, 2026-11-28
+
+Distant water is no longer a forward draw. Near terrain calls the water set's writers at its
+translucent pass, before near water is written (`TerrainHook.addWaterWriter`); distant terrain's
+writer draws the frame's water layer into the set there by near water's rule: unblended, depth
+tested and written, its color lit and fogged as before and its cover in alpha. The lift is turned
+into the drop: distant water's top stands a 256th under the game's surface
+(`NearCover.WATER_TIE_DROP`), so that in the strip both write near water is the nearer and is
+kept. The margin of 21.3 and the side faces stay. The forward draw holds the opaque and leaf
+layers alone on both paths; the three forward modes of the water layer are gone. Where near
+terrain writes no set (`quadrature.terrain.water=sorted`, `quadrature.terrain.translucent=game`,
+or a set that could not be made) distant water is drawn alone after the opaque layers, blended,
+without writing depth; near water drawn later is then blended over it in the strip, as before the
+lift.
+
+Measured on an instance of its own, with the world and tour of 21.3. The step 2 build was played
+there first: every pixel of its six views equal to step 2's own run on the shared instance, so a
+run repeats across instances and the comparison is with like. Step 3 against it, scored by
+`frames.compare` under `near`, with 21.3's checks; bright water is water whose blue is 200 or
+more, which no single surface over the sea reaches:
+
+| Over the tour, against step 2, same instance and world | |
+|---|---|
+| `frames.compare`, `near` | all six views within the profile |
+| Holes at the join (the bed through the surface), sea views | none, as in step 2 |
+| Bright water and stray pixels in water, sea views below row 400 | none, as in step 2 |
+| Sea views below row 400 | no pixel changed by more than 8 levels |
+| The join | near water reaches its own edge: in sea-west 9 rows farther (rows 403 to 411, some 11 blocks), in sea-south a wedge of 40 to 50 pixels a row, where distant water, lifted and drawn first, stood over it in step 2. Near water's color, 39, 54, 175, replaces distant water's, 41, 56, 179: one surface either way, the step at the join 2 to 4 levels as before |
+| River views | 49 and 56 pixels of bright water gone (water over water: 45, 64, 223 now 39, 54, 175; 59, 78, 234 now 88, 101, 211 in a pool), none new. The bright pixels left lie in near water lit full on snow, one surface |
+| Shores at a distance | 2 to 77 pixels a view where water meets land in one pixel, in both directions: in the horizon's band, and on river banks some 290 blocks out, which the probe puts in distant terrain alone. The drop moves distant water's surface by a 128th of a block against the land beside it |
+| Translucent pass, GPU, median of the summaries' medians | 0.158 ms to 0.267, and distant terrain's stage (counted under entities) 6.06 to 5.70 ms: distant water moved from one to the other. Its cost is P4-V3's |
+
+A first run of the same build on the shared instance gave the same views but for the sky, a level
+apart, and 3 pixels of one view.
+
+### 21.6 Step 4, measured: the shaded path, 2026-11-28
+
+Nothing more is built for it. On the shaded path near terrain's translucent pass comes after the
+stage's display, so the set is written after the targets and laid over the stage's picture there,
+near and distant water alike (21.2). The 36-byte stride read of 21.4 went with step 2: the
+translucent and added layers are read through a vertex array of the game's 28-byte format, whatever
+stride the opaque pages have.
+
+The water tour with the targets, the version 5 stage shown and `quadrature.distant.shaded=on`, on
+step 3's build, instance and world:
+
+| Over the tour, shaded path | |
+|---|---|
+| Near water | shows, textured: down the middle of sea-west from row 403, 31 to 41, 44 to 61, 165 to 183, where 21.4 read gray (50, 49, 50) over a near-black bed |
+| Holes, bright water and stray pixels in water, sea views below row 400 | none |
+| The join | one surface a pixel; a step of some 10 levels in red and green from distant water (41, 55, 171) to near water (31, 46, 167), against 2 to 4 on the forward path. Both are still lit forward, over a bed the stage has lit; step 5 hands them to the stage |
+| Translucent pass, GPU, median of the summaries' medians | 0.168 ms |
+
+With steps 3 and 4 the water tour passes at the join on both paths: no hole, no water over water.
+Step 5 waits on the shader thread's water pass.
 
 ## 22. Edits from afar: design
 

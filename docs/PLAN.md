@@ -243,7 +243,7 @@ reopened.
 | S3 | A dedicated server: it sends the overlay of S2 only, clients sample the rest from the seed, and what the overlay adds to its tick is measured and bounded | Not built; in scope |
 | S4 | Tiles kept on disk per world, checked against the overlay's and the preview's versions | Not built |
 | S5 | No popping, hole or wall: crossfade, the near join, arrival, kept tiles | Built; parts not run in a game (DISTANT 18.4) |
-| S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Partly built (DISTANT 4, 21) |
+| S6 | Water's side faces, distant water meeting near water at the join, leaves as cutout | Side faces and the join built and passed on both paths (DISTANT 21.3, 21.5, 21.6); leaves as cutout not built (DISTANT 4) |
 | S7 | Lit as the near world is, through the same stage | Built (4d1480e; DISTANT 16.9) |
 | S8 | Frame cost: on the baseline flight, the frame time distant terrain adds (median and 99th percentile) against the same run with it off; no spikes while tiles fill; the bar is set conservatively from the first such measurement | Spikes cut (P4-B4); the added cost not measured |
 | S9 | Memory: the video memory and heap distant terrain adds against the same run with it off, inside the tier budgets of an 8 GB card (D22) | Not measured |
@@ -287,6 +287,12 @@ Order: P4-V3's first run, since it sets S8's bar; P4-R1 and P4-V1 side by side, 
 - *P4-B4, built (fixes 1, 3 and 4):* DISTANT 23. Over the arrival's first 75 seconds, windows with a frame at or over
   25 ms fell from 33 to 2 and the worst frame from 121.1 to 65.6 ms, every view unchanged on every pixel. Fix 2,
   filling the table at the join, waits on the preview listing its states.
+- *P4-B3, done:* DISTANT 21.5 and 21.6. Distant water is written into the water set with near water, a 256th under
+  the game's surface; on the water tour against step 2, on one instance and world, every view is within the `near`
+  profile, no hole and no bright water at the join, near water runs to its own edge where distant water had stood
+  over it, and 105 pixels of water over water in the river views are gone. On the shaded path with the version 5
+  stage near water shows, with the same checks passed (Workbench ledger runs 469, 470 and 474). Step 5, the set in
+  the shader's form, waits on the shader thread.
 
 ## Capability and tier work
 
