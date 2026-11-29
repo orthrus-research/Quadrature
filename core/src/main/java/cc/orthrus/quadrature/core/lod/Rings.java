@@ -13,9 +13,12 @@ import java.util.Arrays;
  * <p>Tiles outside the world's bounds are left out. The selection lists the coarsest level first
  * and, within a level, the tiles nearest the camera first, so there is always something to draw
  * and it sharpens outward; or, with {@link #nearFirst}, a coarse cover of the ground about the
- * camera and then every level from the finest. Levels above the first whose square holds the whole world are empty.
+ * camera and then every level from the finest; or, with {@link #meetFirst}, every level together,
+ * each tile after the coarser ground it must meet. Levels above the first whose square holds the
+ * whole world are empty.
  *
- * <p>Not safe for use from more than one thread. Allocates only when it grows.
+ * <p>Not safe for use from more than one thread. Allocates only when it grows, and when it puts a
+ * selection into the order of {@link #meetFirst}.
  */
 public final class Rings {
 
@@ -34,6 +37,8 @@ public final class Rings {
     private boolean selected;
     /** Whether the selection lists the coarsest fill tiles, then every level from the finest. */
     private boolean nearFirst;
+    /** Whether the selection lists every level together, by how far a tile lies past its finer neighbors' reach. */
+    private boolean meetFirst;
     private long[] keys = new long[1024];
     private long[] order = new long[1024];
     private int count;
@@ -80,6 +85,30 @@ public final class Rings {
      */
     public void nearFirst(boolean on) {
         nearFirst = on;
+    }
+
+    /**
+     * Another order of a selection, for {@link Meet}: every level together, nearest first, a tile
+     * of level k counted as nearer by its side less a level 0 tile's, the coarser first where two
+     * are as near. A finer tile is shown only beside ground no more than a level coarser, so it
+     * needs the coarser tiles round it first; counted so, the tiles of each level about the camera
+     * come with the ring of the next coarser level that meets them, from the coarsest fill tiles
+     * at the camera outward. A level's fill tiles are listed in their turn and are built where
+     * finer tiles do not yet draw their ground. Takes precedence over {@link #nearFirst}.
+     */
+    public void meetFirst(boolean on) {
+        meetFirst = on;
+    }
+
+    /**
+     * Where a tile comes in the order of {@link #meetFirst}: how far its nearest block lies from
+     * the camera along the farther axis, less its side, plus a level 0 tile's.
+     */
+    public static long meetDistance(long key, long cameraX, long cameraZ) {
+        long side = TileKey.side(TileKey.level(key));
+        long x = Math.max(0, Math.max(TileKey.originX(key) - cameraX, cameraX - (TileKey.originX(key) + side)));
+        long z = Math.max(0, Math.max(TileKey.originZ(key) - cameraZ, cameraZ - (TileKey.originZ(key) + side)));
+        return Math.max(x, z) - side + TileKey.side(0);
     }
 
     /** A level's square as last selected: its lowest tile position along x. */
@@ -204,8 +233,26 @@ public final class Rings {
             }
             nearestFirst(first, count);
         }
-        if (nearFirst) {
+        if (meetFirst) {
+            meetOrder(cameraX, cameraZ);
+        } else if (nearFirst) {
             reorder();
+        }
+    }
+
+    /** Puts a selection into the order of {@link #meetFirst}. */
+    private void meetOrder(long cameraX, long cameraZ) {
+        Long[] sorted = new Long[count];
+        for (int i = 0; i < count; i++) {
+            sorted[i] = keys[i];
+        }
+        // Stable, so tiles as near and of one level keep their nearest-first order.
+        Arrays.sort(sorted, (a, b) -> {
+            int by = Long.compare(meetDistance(a, cameraX, cameraZ), meetDistance(b, cameraX, cameraZ));
+            return by != 0 ? by : Integer.compare(TileKey.level(b), TileKey.level(a));
+        });
+        for (int i = 0; i < count; i++) {
+            keys[i] = sorted[i];
         }
     }
 

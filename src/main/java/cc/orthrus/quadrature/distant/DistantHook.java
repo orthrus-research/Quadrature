@@ -116,7 +116,7 @@ public final class DistantHook {
      */
     public static void fog() {
         if (!REQUESTED || !sampling || !DistantSettings.FOG
-            || DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL) {
+            || DistantSettings.levelColors()) {
             return;
         }
         float start = GL11.glGetFloat(GL11.GL_FOG_START);

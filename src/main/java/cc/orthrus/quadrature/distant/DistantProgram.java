@@ -263,10 +263,17 @@ final class DistantProgram {
         "    // its value is the mean over the cell, the fine value's darkening over the cell's size.",
         "    float game = closed >= 3.0 ? 0.4 : 1.0 - 0.2 * closed;",
         "    faceOcclusion = 1.0 - (1.0 - game) / tile.cell;",
-        "    if (debugMode == 2) {",
+        "    if (debugMode == 2 || debugMode == 4) {",
         "        faceAlbedo = LEVEL[min(tile.level, 7u)];",
         "        faceLight = (0.55 + 0.45 * SHADE[direction]) * (1.0 - 0.1 * closed);",
         "        faceLayer = -1.0;",
+        "        // The edges view: a face on the tile's outer side, a skirt or a side face over one, in magenta.",
+        "        bool outer = direction == 2u && z == 0u || direction == 3u && z == 63u || direction == 4u && x == 0u",
+        "            || direction == 5u && x == 63u;",
+        "        if (debugMode == 4 && outer) {",
+        "            faceAlbedo = vec3(1.0, 0.0, 1.0);",
+        "            faceLight = 1.0;",
+        "        }",
         "    }",
         "}");
     /**
@@ -826,7 +833,7 @@ final class DistantProgram {
      * takes none: the game's own would hide all of it.
      */
     private static int fogMode() {
-        if (!DistantSettings.FOG || DistantSettings.DEBUG == DistantSettings.DEBUG_LEVEL
+        if (!DistantSettings.FOG || DistantSettings.levelColors()
             || !GL11.glIsEnabled(GL11.GL_FOG)) {
             return 0;
         }

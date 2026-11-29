@@ -286,6 +286,12 @@ public final class TileSchedule {
         leavingStale = true;
     }
 
+    /** Whether the selection holds a tile whose build failed: it will not arrive while it stays wanted. */
+    public boolean lost(long key) {
+        Tile tile = tiles.get(key);
+        return tile != null && tile.wanted && !tile.stored && tile.work == FAILED;
+    }
+
     /** Whether a stored tile has left the selection and is kept only until its replacement is stored. */
     public boolean kept(long key) {
         Tile tile = tiles.get(key);
@@ -370,12 +376,22 @@ public final class TileSchedule {
      * caller empties the list once it has let them go.
      */
     public ArrayList<Long> takeReleased() {
+        return takeReleased(null);
+    }
+
+    /**
+     * As {@link #takeReleased()}, but a placed tile of the selection counts as in place only if
+     * {@code shown} accepts it too: for tiles that are stored and not yet drawn, as {@link Meet}
+     * holds back, over whose ground a kept tile must go on drawing. Tell {@link #shownChanged} when
+     * what it accepts may have changed.
+     */
+    public ArrayList<Long> takeReleased(LongPredicate shown) {
         if (leavingStale) {
             leavingStale = false;
             for (Iterator<Map.Entry<Long, Tile>> it = tiles.entrySet().iterator(); it.hasNext();) {
                 Map.Entry<Long, Tile> entry = it.next();
                 Tile tile = entry.getValue();
-                if (tile.stored && !tile.wanted && !needed(entry.getKey())) {
+                if (tile.stored && !tile.wanted && !needed(entry.getKey(), shown)) {
                     released.add(entry.getKey());
                     if (tile.work == BUILDING) {
                         // Its result is refused when it arrives, which removes it.
@@ -389,15 +405,21 @@ public final class TileSchedule {
         return released;
     }
 
-    /** Whether a wanted tile over the same ground as {@code leaving} is not placed yet. */
-    private boolean needed(long leaving) {
+    /** What the predicate given to {@link #takeReleased(LongPredicate)} accepts may have changed. */
+    public void shownChanged() {
+        leavingStale = true;
+    }
+
+    /** Whether a wanted tile over the same ground as {@code leaving} is not placed yet, or not shown. */
+    private boolean needed(long leaving, LongPredicate shown) {
         for (int i = 0; i < wantedCount; i++) {
             long key = wanted[i];
             if (TileKey.covers(leaving, key) || TileKey.covers(key, leaving)) {
                 Tile tile = tiles.get(key);
                 // A tile that failed will not arrive, and one that is spared is not coming: neither
                 // holds anything back. A stored one being built again is drawn already.
-                if (tile != null && !tile.stored && tile.work != FAILED && tile.work != SPARED) {
+                if (tile != null && (!tile.stored || shown != null && !shown.test(key)) && tile.work != FAILED
+                        && tile.work != SPARED) {
                     return true;
                 }
             }
