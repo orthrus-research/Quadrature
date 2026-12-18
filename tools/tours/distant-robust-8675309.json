@@ -1,0 +1,76 @@
+[
+  {
+    "label": "sea_north",
+    "x": -1680.5,
+    "y": 110,
+    "z": 272.5,
+    "yaw": 180,
+    "pitch": 8,
+    "commands": [
+      "time set 6000",
+      "gamerule doDaylightCycle false",
+      "weather clear 100000"
+    ]
+  },
+  {
+    "label": "land_high",
+    "x": -319.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15
+  },
+  {
+    "label": "chasm_inside",
+    "x": 1024,
+    "y": 40,
+    "z": -1156,
+    "yaw": 90,
+    "pitch": 10,
+    "commands": [
+      "effect {player} minecraft:night_vision 100000 0 true"
+    ]
+  },
+  {
+    "label": "upper_caves",
+    "x": -1144,
+    "y": 44,
+    "z": -1064,
+    "yaw": 0,
+    "pitch": 0
+  },
+  {
+    "label": "flight_ready",
+    "x": -319.5,
+    "y": 200,
+    "z": -900.5,
+    "yaw": 0,
+    "pitch": 10,
+    "commands": [
+      "effect {player} clear"
+    ]
+  },
+  {
+    "label": "flight",
+    "x": -319.5,
+    "y": 200,
+    "z": -909.5,
+    "yaw": 0,
+    "pitch": 10,
+    "commands": [
+      "tellraw {player} {\"text\":\"quadrature flight 5 20 16\"}"
+    ]
+  },
+  {
+    "label": "hand",
+    "x": 3200.5,
+    "y": 145,
+    "z": 1237.5,
+    "yaw": 0,
+    "pitch": 0,
+    "commands": [
+      "gamemode creative {player}",
+      "replaceitem entity {player} slot.weapon.mainhand minecraft:diamond_pickaxe"
+    ]
+  }
+]

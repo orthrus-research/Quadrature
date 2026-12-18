@@ -1,0 +1,57 @@
+[
+  {
+    "label": "a_join",
+    "x": -319.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15,
+    "commands": [
+      "time set 6000",
+      "gamerule doDaylightCycle false",
+      "weather clear 100000"
+    ]
+  },
+  {
+    "label": "nether",
+    "x": -40.5,
+    "y": 50,
+    "z": -45.5,
+    "yaw": 0,
+    "pitch": 0,
+    "commands": [
+      "forge setdimension {player} -1"
+    ]
+  },
+  {
+    "label": "a_return",
+    "x": -319.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15,
+    "commands": [
+      "forge setdimension {player} 0"
+    ]
+  },
+  {
+    "label": "b_rejoin",
+    "x": -287.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15,
+    "commands": [
+      "tp {player} -287.5 180 -362.5 0 15",
+      "kick {player} Robustness tour: the world is left and joined again"
+    ]
+  },
+  {
+    "label": "a_after",
+    "x": -319.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15
+  }
+]

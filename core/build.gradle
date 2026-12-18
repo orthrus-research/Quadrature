@@ -1,0 +1,19 @@
+plugins { id 'java-library' }
+
+// The core has no Minecraft dependency: it must compile and test without the game.
+group = rootProject.group
+version = rootProject.version
+
+// Nothing consumes the core as a JAR: the mod's JAR holds its classes and its sources, and the build reads its class
+// folder. So the core makes neither a JAR nor a sources JAR.
+tasks.named('jar') { enabled = false }
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.0.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { events 'failed', 'skipped'; exceptionFormat = 'full' }
+}

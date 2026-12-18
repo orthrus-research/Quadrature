@@ -1,0 +1,46 @@
+[
+  {
+    "label": "far_before",
+    "x": -5000.5,
+    "y": 180,
+    "z": 12000.5,
+    "yaw": -90,
+    "pitch": 3,
+    "commands": [
+      "time set 6000",
+      "gamerule doDaylightCycle false",
+      "weather clear 100000"
+    ]
+  },
+  {
+    "label": "site_arrive",
+    "x": -3000.5,
+    "y": 230,
+    "z": 11930.5,
+    "yaw": 0,
+    "pitch": 30
+  },
+  {
+    "label": "site_build",
+    "x": -3000.5,
+    "y": 230,
+    "z": 11915.5,
+    "yaw": 0,
+    "pitch": 25,
+    "commands": [
+      "fill -3016 40 11984 -2985 71 12015 minecraft:gold_block",
+      "fill -3016 72 11984 -2985 103 12015 minecraft:gold_block",
+      "fill -3016 104 11984 -2985 135 12015 minecraft:gold_block",
+      "fill -3016 136 11984 -2985 167 12015 minecraft:gold_block",
+      "fill -3016 168 11984 -2985 199 12015 minecraft:gold_block"
+    ]
+  },
+  {
+    "label": "far_after",
+    "x": -5000.5,
+    "y": 180,
+    "z": 12000.5,
+    "yaw": -90,
+    "pitch": 3
+  }
+]

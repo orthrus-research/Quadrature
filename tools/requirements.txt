@@ -1,0 +1,1 @@
+# Quadrature's tools need only Python's standard library; this file names no packages.

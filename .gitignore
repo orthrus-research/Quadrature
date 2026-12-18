@@ -1,0 +1,10 @@
+.gradle/
+.local/
+**/build/
+run/
+logs/
+.idea/
+*.iml
+__pycache__/
+# Workbench's marker for the Set a worktree builds against (a maintainer's file).
+.set

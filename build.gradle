@@ -1,0 +1,219 @@
+plugins {
+    id 'java-library'
+    id 'com.cleanroommc.cleanroomgradle'
+    id 'set.cleanroom'
+}
+
+// The platform (Java, Cleanroom and its LWJGL, the JDK builds) comes from the set, which set.base reads and checks
+// the JDK against; set.cleanroom sets cleanroom_version from it. graphics.json is Quadrature's own: its graphics floor.
+ext.graphics = new groovy.json.JsonSlurper().parse(file('graphics.json'))
+if (!(graphics.driver?.floorBranch instanceof Integer) || !(graphics.driver?.warnBelowBranch instanceof Integer)
+        || !(graphics.driver?.knownBad instanceof List)) {
+    throw new GradleException('graphics.json names no driver floor (driver: floorBranch, warnBelowBranch, knownBad).')
+}
+
+group = 'cc.orthrus.quadrature'
+version = mod_version
+base.archivesName = 'quadrature'
+
+allprojects {
+    repositories { mavenCentral() }
+    plugins.withId('java') {
+        java.toolchain {
+            languageVersion = JavaLanguageVersion.of(set.platform().java as int)
+            // Temurin, the JDK the set's platform names; Gradle fetches it through the set when it is not installed.
+            vendor = JvmVendorSpec.ADOPTIUM
+        }
+        tasks.withType(JavaCompile).configureEach {
+            options.encoding = 'UTF-8'
+            options.release = set.platform().java as int
+            options.compilerArgs.addAll(['-Xlint:all,-processing,-serial'])
+        }
+    }
+}
+
+java {
+    withSourcesJar()
+}
+
+evaluationDependsOn(':core')
+
+// The bridge to OrthLib's render interface (PLAN item P3-B2): the few classes that implement its interface are a source
+// set of their own, compiled against the pinned OrthLib JAR and loaded only where OrthLib is installed (D26).
+sourceSets {
+    // Its sources lie where Gradle looks for a source set of this name: src/orthlib/java.
+    orthlib
+}
+
+dependencies {
+    implementation cleanroom.userdev(cleanroom_version)
+    // The core's classes, not its JAR: the core builds no JAR of its own, and this one holds its classes.
+    implementation rootProject.project(':core').sourceSets.main.output
+    // Cubature's public API, for the cube source. Compile only: Cubature supplies it at runtime. The file is the one
+    // the set names, from the Store by its SHA-256 (or a stand-in), so the build and the game read one JAR.
+    compileOnly set.jar('cubature')
+    orthlibCompileOnly sourceSets.main.output
+    orthlibCompileOnly set.jar('orthlib')
+}
+// The bridge sees everything the mod compiles against.
+configurations.orthlibCompileOnly.extendsFrom(configurations.compileClasspath)
+
+
+// Read at configuration time: a task action that reaches for the project fails in Gradle 10.
+def modVersion = project.version.toString()
+
+def constantsDirectory = layout.buildDirectory.dir('generated/sources/quadrature')
+tasks.register('generateModConstants') {
+    inputs.properties(modVersion: modVersion, cleanroomVersion: cleanroom_version,
+        graphics: graphics.toString())
+    outputs.dir(constantsDirectory)
+    doLast {
+        def destination = constantsDirectory.get().file('cc/orthrus/quadrature/QuadratureBuild.java').asFile
+        destination.parentFile.mkdirs()
+        destination.setText("""package cc.orthrus.quadrature;
+
+/** Build constants generated from gradle.properties and graphics.json. */
+final class QuadratureBuild {
+    static final String VERSION = \"${modVersion}\";
+    static final String CLEANROOM = \"${cleanroom_version}\";
+    static final String GRAPHICS_VENDOR = \"${graphics.vendor}\";
+    static final long MINIMUM_GPU_MEMORY_MIB = ${graphics.minimumMemoryMiB}L;
+    static final int DRIVER_FLOOR_BRANCH = ${graphics.driver.floorBranch};
+    static final int DRIVER_WARN_BELOW_BRANCH = ${graphics.driver.warnBelowBranch};
+    static final String[] DRIVER_KNOWN_BAD = {${graphics.driver.knownBad.collect { '"' + it + '"' }.join(', ')}};
+    private QuadratureBuild() {}
+}
+""", 'UTF-8')
+    }
+}
+// The task's output is the source folder, so every task that reads the sources (compile, sourcesJar) waits for it.
+sourceSets.main.java.srcDir(tasks.named('generateModConstants'))
+
+processResources {
+    inputs.properties(version: modVersion, cleanroom: cleanroom_version)
+    filesMatching('mcmod.info') {
+        expand(version: modVersion, cleanroom: cleanroom_version)
+    }
+}
+
+jar {
+    // One runtime JAR: the Minecraft host plus the Minecraft-free core, and the bridge to OrthLib, which loads
+    // only where OrthLib is installed.
+    from(project(':core').sourceSets.main.output)
+    from(sourceSets.orthlib.output)
+    manifest.attributes('ModType': 'CRL', 'Implementation-Title': 'Quadrature',
+        'Implementation-Version': project.version, 'Quadrature-Platform': set.platformDigest,
+        // CleanMix registers Quadrature's Mixin configuration before the game's classes load.
+        'MixinConnector': 'cc.orthrus.quadrature.mixin.QuadratureMixinConnector',
+        // The loading plugin registers the call rewriter; the same JAR also holds the mod.
+        'FMLCorePlugin': 'cc.orthrus.quadrature.asm.QuadratureLoadingPlugin',
+        'FMLCorePluginContainsFMLMod': 'true')
+    from(files('LICENSE', 'NOTICE.md')) { into 'META-INF' }
+}
+
+sourcesJar {
+    from(project(':core').sourceSets.main.allSource)
+    from(sourceSets.orthlib.allSource)
+    from(files('LICENSE', 'NOTICE.md')) { into 'META-INF' }
+}
+
+// Shader validation without a game or a GPU, for every change to a program before it runs on one: dumpShaders writes
+// each GLSL stage the mod's classes hold (tools/shaders/DumpShaders.java) into build/shaders, or the folder -PshaderDir
+// names, and validateShaders compiles every one with glslang (glslangValidator on the path, or -PglslangValidator),
+// with the NVIDIA module's Vulkan stages as SPIR-V.
+sourceSets {
+    shaderDump { java.srcDirs = ['tools/shaders'] }
+}
+def shaderDir = providers.gradleProperty('shaderDir').map { file(it) }.orElse(layout.buildDirectory.dir('shaders').map { it.asFile })
+tasks.register('dumpShaders', JavaExec) {
+    description = 'Writes every GLSL stage the mod holds to build/shaders (or -PshaderDir).'
+    classpath = sourceSets.shaderDump.output + sourceSets.main.runtimeClasspath
+    mainClass = 'DumpShaders'
+    def out = shaderDir
+    def classes = sourceSets.main.output.classesDirs
+    argumentProviders.add({ [out.get().path] + classes.files*.path } as CommandLineArgumentProvider)
+    // Stages an earlier dump wrote go first; nothing else in the folder is touched.
+    doFirst { out.get().listFiles()?.findAll { it.name ==~ /.+\.(vert|frag|comp|task|mesh)/ }?.each { it.delete() } }
+}
+tasks.register('validateShaders') {
+    description = 'Compiles every GLSL stage the mod holds with glslang.'
+    dependsOn 'dumpShaders'
+    def out = shaderDir
+    def validator = providers.gradleProperty('glslangValidator').getOrElse('glslangValidator')
+    def vulkan = fileTree('quadrature-nvidia/src/main/glsl') { include '*.vert', '*.frag', '*.comp' }
+    doLast {
+        def compile = { List command ->
+            def process = new ProcessBuilder(command*.toString()).redirectErrorStream(true).start()
+            def text = process.inputStream.text.trim()
+            [process.waitFor(), text]
+        }
+        def failed = []
+        def stages = (out.get().listFiles() ?: []).findAll { it.name ==~ /.+\.(vert|frag|comp|task|mesh)/ }.sort { it.name }
+        stages.each { stage ->
+            def (code, text) = compile([validator, stage.path])
+            if (code != 0) { failed << "${stage.name}:\n${text}" }
+        }
+        def spirv = new File(temporaryDir, 'stage.spv')
+        vulkan.files.sort { it.name }.each { stage ->
+            def (code, text) = compile([validator, '-V', '-o', spirv.path, stage.path])
+            if (code != 0) { failed << "${stage.name} (Vulkan):\n${text}" }
+        }
+        def count = stages.size() + vulkan.files.size()
+        if (failed) {
+            throw new GradleException("glslang refused ${failed.size()} of ${count} stages:\n${failed.join('\n')}")
+        }
+        logger.lifecycle("glslang compiled all ${count} stages (${stages.size()} from the mod's classes in ${out.get()}).")
+    }
+}
+
+cleanroom {
+    runs {
+        // Without loadsall the mod's classes load outside Cleanroom's class loader in a dev run,
+        // and Forge then never matches the mod's event handler methods to the events it sends.
+        client {
+            configure {
+                // The development client's heap: 8G, or -PdevHeap=<size>.
+                maxHeapSize = project.findProperty('devHeap') ?: '8G'
+                systemProperty 'foundation.loadsall', 'true'
+                // A development run loads the mod from class folders, which have no manifest to name the
+                // Mixin connector; Cleanroom takes the configuration from this property instead.
+                systemProperty 'crl.dev.mixin', 'quadrature.mixins.json'
+                // -PtestMemoryFloorMiB=<n> raises the GPU memory floor so the stop screen can be exercised.
+                if (project.hasProperty('testMemoryFloorMiB')) {
+                    systemProperty 'quadrature.test.minimumGpuMemoryMiB', project.property('testMemoryFloorMiB')
+                }
+                // -PdevWorld=<seconds> enters a development world unattended, logs stage times and quits.
+                if (project.hasProperty('devWorld')) {
+                    systemProperty 'quadrature.dev.autoWorld', 'true'
+                    systemProperty 'quadrature.dev.exitAfterSeconds', project.property('devWorld')
+                    systemProperty 'quadrature.frameLog', 'true'
+                }
+                // A development run has no manifest to name the loading plugin either.
+                systemProperty 'fml.coreMods.load', 'cc.orthrus.quadrature.asm.QuadratureLoadingPlugin'
+                // The development client has no Cubature, so terrain is the game's; reversed depth is on, the
+                // default (D17), unless -PconventionalDepth.
+                systemProperty 'quadrature.terrain', 'game'
+                if (project.hasProperty('conventionalDepth')) {
+                    systemProperty 'quadrature.reversedDepth', 'false'
+                }
+                // -PdepthSelfTest checks the projection translations against the driver as reversed depth starts.
+                if (project.hasProperty('depthSelfTest')) {
+                    systemProperty 'quadrature.depthSelfTest', 'true'
+                }
+                // -Pprobe=offscreen|visible runs a development stage of Quadrature's own inside the world pass.
+                if (project.hasProperty('probe')) {
+                    systemProperty 'quadrature.probe', project.property('probe')
+                }
+                // -Pcapabilities logs the context's limits and extensions at startup and writes them to
+                // the client's quadrature-capabilities.txt.
+                if (project.hasProperty('capabilities')) {
+                    systemProperty 'quadrature.capabilities', 'true'
+                }
+                // -PstateAudit reads OpenGL state at every stage boundary and reports what each stage leaves.
+                if (project.hasProperty('stateAudit')) {
+                    systemProperty 'quadrature.stateAudit', 'true'
+                }
+            }
+        }
+    }
+}

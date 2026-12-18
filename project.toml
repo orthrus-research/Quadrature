@@ -1,0 +1,59 @@
+# The maintainers' gate manifest, read by Workbench, the tool they land changes with. You do not need it to build:
+# `./gradlew build` is the public build (README, "Building from source"), and each check below is one command you can
+# run from a clone:
+#   build   = ./gradlew build           (compile, and every module's tests)
+#   mixins  = python3 -B tools/mixin_check.py --refmap   (the Mixins applied offline to the game's classes, after build)
+#   shaders = ./gradlew validateShaders (every GLSL stage compiled with glslang)
+#   tools   = python3 -B -m unittest discover -s tools/tests -p 'test_*.py'
+# Nothing here starts the game or needs a GPU. Cubature and OrthLib reach the build as the files the set names, by SHA-256.
+schema = 1
+gate = ["build", "mixins", "shaders", "tools"]
+
+[project]
+name = "quadrature"
+python = ["tools/requirements.txt"]
+
+[uses]
+cubature = "compile"
+orthlib = { artifacts = ["mod", "mixinkit"] }
+
+# The mod JAR, quadrature-<version>.jar, kept with its SHA-256 once the check passes. The -sources and -mcp JARs beside it
+# end in "s" and "p", so the pattern leaves them out whatever the version ends in (-dev, -alpha.1, none).
+[artifacts.mod]
+check = "build"
+file = "build/libs/quadrature-[0-9]*[!sp].jar"
+
+# The NVIDIA bridge module's JAR (MIT), under the same naming; its -sources JAR is left out the same way. Built without
+# the DLSS SDK, as here, it holds no NVIDIA material (D19).
+[artifacts.nvidia]
+check = "build"
+file = "quadrature-nvidia/build/libs/quadrature-nvidia-[0-9]*[!sp].jar"
+
+[checks.build]
+description = "Build Quadrature and run every module's tests"
+locks = ["gradle"]
+memory = 6
+steps = [["{gradle}", "build", "--console=plain"]]
+
+[checks.mixins]
+description = "Apply Quadrature's Mixins to the game's classes offline with OrthLib's mixinkit (the set's file), strictly, by development names and through the shipped jar's refmap by production names, and refuse @Shadow"
+needs = ["build"]
+locks = ["gradle"]
+memory = 4
+steps = [["{python}", "-B", "tools/mixin_check.py", "--refmap"]]
+
+[checks.shaders]
+description = "Write every GLSL stage the mod's classes hold and compile each with glslang"
+needs = ["build"]
+locks = ["gradle"]
+steps = [["{gradle}", "validateShaders", "--console=plain"]]
+
+[checks.tools]
+description = "The Python tool tests, under {python}"
+inputs = ["tools/*.py", "tools/tests/*.py", "tools/requirements.txt"]
+steps = [["{python}", "-B", "-m", "unittest", "discover", "-s", "tools/tests", "-p", "test_*.py"]]
+
+# What Quadrature adds to any launch it is a member of, read at the commit the launch takes it from: it draws distant
+# terrain itself, which is off unless the client asks for it.
+[launch.member]
+jvm = { client = ["-Dquadrature.distant=own"] }
