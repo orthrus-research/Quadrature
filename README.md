@@ -50,16 +50,16 @@ so support can widen later without rewriting what sits above it; see
 You need JDK 26 (the project builds with Temurin) and Git; the Gradle wrapper fetches Gradle. Python 3 runs the tool
 tests, and `glslangValidator` is needed only for `./gradlew validateShaders`. The platform (the JDK, Cleanroom,
 CleanroomGradle and the build plugins) comes from [orthrus-set](https://github.com/orthrus-research/orthrus-set), the
-shared build settings of Orthrus Research's mods. Clone it beside this repository and pass it to the build:
+shared build settings of Orthrus Research's mods. This repository commits a `set.pin` naming the revision of the Set to
+build against, so a plain `./gradlew build` clones that revision into the Gradle user home by itself. To build against a
+Set of your own instead, clone it beside this repository and pass it:
 
 ```sh
 git clone https://github.com/orthrus-research/orthrus-set.git ../orthrus-set
 ./gradlew build -Pset.dir=../orthrus-set
 ```
 
-Once this repository commits a `set.pin` naming a revision of the Set, a plain `./gradlew build` clones that revision
-into the Gradle user home by itself. Until then the Set you clone decides which platform and files the build uses. Use
-`gradlew.bat` on Windows.
+Use `gradlew.bat` on Windows.
 
 `./gradlew build` compiles every module, runs their tests, and writes the jars to `build/libs`:
 
