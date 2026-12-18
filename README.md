@@ -51,8 +51,8 @@ You need JDK 26 (the project builds with Temurin) and Git; the Gradle wrapper fe
 tests, and `glslangValidator` is needed only for `./gradlew validateShaders`. The platform (the JDK, Cleanroom,
 CleanroomGradle and the build plugins) comes from [orthrus-set](https://github.com/orthrus-research/orthrus-set), the
 shared build settings of Orthrus Research's mods. This repository commits a `set.pin` naming the revision of the Set to
-build against, so a plain `./gradlew build` clones that revision into the Gradle user home by itself. To build against a
-Set of your own instead, clone it beside this repository and pass it:
+build against, so a plain `./gradlew build` downloads that revision into the Gradle user home by itself (no git needed). To build
+against a Set of your own instead, clone it beside this repository and pass it:
 
 ```sh
 git clone https://github.com/orthrus-research/orthrus-set.git ../orthrus-set
