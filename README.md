@@ -66,7 +66,9 @@ writes the mod, its sources and a development-name (`-mcp`) jar to `build/libs`,
 it holds no NVIDIA material and its DLSS reports unavailable. [ARCHITECTURE.md](docs/ARCHITECTURE.md) covers building it
 with a DLSS SDK.
 
-No release with JARs is on GitHub yet. [CHANGELOG.md](CHANGELOG.md) says what each version holds.
+Pre-releases, when there are any, are on the
+[releases page](https://github.com/orthrus-research/Quadrature/releases); otherwise build from source.
+[CHANGELOG.md](CHANGELOG.md) says what each version holds.
 
 `./gradlew runClient` starts a development client. It has no Cubature, so own terrain needs an instance with it. The
 development switches are described in [API.md](docs/API.md) and [PLAN.md](docs/PLAN.md). Three more:
