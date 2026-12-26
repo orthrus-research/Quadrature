@@ -1,0 +1,4 @@
+{"quadrature:connected": {"version": 1,
+  "frame": "mymod:blocks/casing_frame", "fill": "mymod:blocks/casing_fill",
+  "with": {"same": ["variant"], "blocks": ["mymod:casing_glass[variant=steel]"]},
+  "covered": "join"}}

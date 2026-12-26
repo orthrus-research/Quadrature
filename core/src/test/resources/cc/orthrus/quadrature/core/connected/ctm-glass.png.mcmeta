@@ -1,0 +1,2 @@
+{"ctm": {"ctm_version": 1, "type": "CTM", "layer": "TRANSLUCENT",
+  "textures": ["mymod:blocks/sheet"], "extra": {"connect_inside": true}}}

@@ -1,0 +1,31 @@
+[
+  {
+    "label": "k_join",
+    "x": -319.5,
+    "y": 200,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15,
+    "commands": [
+      "time set 6000",
+      "gamerule doDaylightCycle false",
+      "weather clear 100000"
+    ]
+  },
+  {
+    "label": "k_far",
+    "x": 1680.5,
+    "y": 200,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15
+  },
+  {
+    "label": "k_step",
+    "x": 1648.5,
+    "y": 200,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15
+  }
+]

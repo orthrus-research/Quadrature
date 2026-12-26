@@ -1,0 +1,4 @@
+{
+  "quadrature:connected": {"version": 1, "join": "none",
+    "fill": {"random": ["mymod:blocks/stone", "mymod:blocks/stone_b", "mymod:blocks/stone_cracked"], "weights": [8, 8, 1]}}
+}

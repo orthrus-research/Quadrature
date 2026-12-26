@@ -1,0 +1,45 @@
+[
+  {
+    "label": "sea_north",
+    "x": -1680.5,
+    "y": 110,
+    "z": 272.5,
+    "yaw": 180,
+    "pitch": 8,
+    "commands": [
+      "time set 6000",
+      "gamerule doDaylightCycle false",
+      "weather clear 100000"
+    ]
+  },
+  {
+    "label": "land_high",
+    "x": -319.5,
+    "y": 180,
+    "z": -362.5,
+    "yaw": 0,
+    "pitch": 15
+  },
+  {
+    "label": "flight_ready",
+    "x": -319.5,
+    "y": 200,
+    "z": -900.5,
+    "yaw": 0,
+    "pitch": 10,
+    "commands": [
+      "effect {player} clear"
+    ]
+  },
+  {
+    "label": "flight",
+    "x": -319.5,
+    "y": 200,
+    "z": -909.5,
+    "yaw": 0,
+    "pitch": 10,
+    "commands": [
+      "tellraw {player} {\"text\":\"quadrature flight 5 20 16\"}"
+    ]
+  }
+]

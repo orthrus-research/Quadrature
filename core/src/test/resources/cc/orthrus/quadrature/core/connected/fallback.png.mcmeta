@@ -1,0 +1,5 @@
+{
+  "quadrature:connected": [
+    {"version": 1, "frame": "mymod:blocks/casing_frame", "fill": {"random": ["mymod:blocks/casing_a", "mymod:blocks/casing_b"], "seed": 4, "per": "face"}},
+    {"version": 1, "border": 1}]
+}
