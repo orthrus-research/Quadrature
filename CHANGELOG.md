@@ -1,7 +1,7 @@
 # Changelog
 
-Releases are published as pre-releases on this project's [releases page](https://github.com/orthrus-research/Quadrature/releases), each with its JARs, built from one
-landed Set. Versions follow `mod_version` in `gradle.properties`.
+Releases, when there are any, are on this project's [releases page](https://github.com/orthrus-research/Quadrature/releases).
+Versions follow `mod_version` in `gradle.properties`.
 
 ## Unreleased
 
