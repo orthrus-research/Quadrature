@@ -1,7 +1,7 @@
 # Connected textures: the `quadrature:connected` format, version 1
 
 How a resource pack or mod declares that a block's texture connects to its neighbors, and what Quadrature draws of
-it. **The format is not final until the first release.**
+it. **The format may still change while Quadrature is at 0.1.0-dev versions.**
 
 ## Where it goes
 
@@ -217,7 +217,7 @@ Variants under a joined frame. A reader that does not know the object `fill` use
   later, simpler entry serves readers that cannot use an earlier one.
 - An entry with an unknown key or value, a higher `version`, a texture of the wrong size, a plain texture that is
   not square, or unequal frame counts is skipped whole, with one log line naming the file.
-- So is an entry whose rule name is not a valid key (`namespace:path` in lower case), and, without OrthLib 1.2 or
+- So is an entry whose rule name is not a valid key (`namespace:path` in lower case), and, without OrthLib 0.7.1 or
   newer, every entry that names a rule. A valid name that no mod has declared is not refused: the face passes over the
   entry until one is.
 - So is `"join": "none"` with `border`, `frame`, `with` or `covered`, or without an object `fill`; an object `fill`
@@ -317,7 +317,7 @@ over until it is. No neighbor is asked, so a lone block takes the same color as 
 appearance is colored by its own state. The colors follow a resource reload, a rule declared or closed later, and
 Forge's lighting pipeline switched off or on: every material is then colored again ([DISTANT.md](DISTANT.md), section 8).
 
-With OrthLib 1.2 or newer, an entry that names a rule has its tiles in the atlas whether or not the rule is ever
+With OrthLib 0.7.1 or newer (render interface 1.2), an entry that names a rule has its tiles in the atlas whether or not the rule is ever
 declared, and counts against the limits below. OrthLib holds at most 256 rules.
 
 An entry has a tile in the block atlas for each picture and each way it can be joined, each with mipmaps of its own:
